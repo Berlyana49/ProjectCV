@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -58,5 +59,27 @@ class PortofolioAttachment extends Model
     public function portofolioItem(): BelongsTo
     {
         return $this->belongsTo(PortofolioItem::class, 'portofolio_item_id');
+    }
+
+    /**
+     * Human-readable file size (e.g. "2.4 MB" or "320 KB").
+     *
+     * @return Attribute<string, never>
+     */
+    protected function formattedSize(): Attribute
+    {
+        return Attribute::get(function (): string {
+            $bytes = (int) $this->file_size;
+
+            if ($bytes >= 1048576) {
+                return number_format($bytes / 1048576, 1).' MB';
+            }
+
+            if ($bytes >= 1024) {
+                return (int) ceil($bytes / 1024).' KB';
+            }
+
+            return $bytes.' B';
+        });
     }
 }

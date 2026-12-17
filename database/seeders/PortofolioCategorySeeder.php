@@ -2,16 +2,16 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Support\MasterPortfolioCatalog;
 use Illuminate\Database\Seeder;
 
 class PortofolioCategorySeeder extends Seeder
 {
     /**
-     * Run the database seeds.
+     * Seed all 17 Master Portfolio categories defined in the project brief.
      */
     public function run(): void
     {
-        //
+        MasterPortfolioCatalog::ensureSeeded();
     }
 }

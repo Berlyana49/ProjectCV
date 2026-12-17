@@ -77,12 +77,10 @@ class PortofolioItem extends Model
 
     /**
      * Get supporting attachments for this portfolio record.
-     *
-     * @note Requires portofolio_item_id column in portofolio_attachments migration.
      */
     public function attachments(): HasMany
     {
-        return $this->hasMany(PortofolioAttachment::class, 'portofolio_item_id');
+        return $this->hasMany(PortofolioAttachment::class, 'portofolio_item_id')->latest('id');
     }
 
     /**
@@ -144,7 +142,21 @@ class PortofolioItem extends Model
     }
 
     /**
-     * Search records across title, organization, and descriptions.
+     * Filter records matching a specific classification tag stored in extra_attributes.
+     */
+    public function scopeWithTag(Builder $query, ?string $tag): Builder
+    {
+        $cleanTag = ltrim(trim((string) $tag), '#');
+
+        if ($cleanTag === '') {
+            return $query;
+        }
+
+        return $query->whereJsonContains('extra_attributes->tags', $cleanTag);
+    }
+
+    /**
+     * Search records across title, organization, descriptions, and extra JSON attributes (tags/fields).
      */
     public function scopeSearch(Builder $query, ?string $term): Builder
     {
@@ -154,13 +166,23 @@ class PortofolioItem extends Model
             return $query;
         }
 
-        return $query->where(function (Builder $subQuery) use ($term): void {
+        $cleanNeedle = ltrim($term, '#');
+
+        return $query->where(function (Builder $subQuery) use ($term, $cleanNeedle): void {
             $like = '%'.$term.'%';
+            $jsonLike = '%'.$cleanNeedle.'%';
+
             $subQuery
                 ->where('title', 'like', $like)
                 ->orWhere('organization', 'like', $like)
                 ->orWhere('short_description', 'like', $like)
                 ->orWhere('full_description', 'like', $like);
+
+            if ($subQuery->getConnection()->getDriverName() === 'pgsql') {
+                $subQuery->orWhereRaw('CAST(extra_attributes AS TEXT) ILIKE ?', [$jsonLike]);
+            } else {
+                $subQuery->orWhere('extra_attributes', 'like', $jsonLike);
+            }
         });
     }
 
@@ -212,6 +234,41 @@ class PortofolioItem extends Model
     }
 
     /**
+     * Normalized tag list stored in extra_attributes['tags'].
+     *
+     * @return Attribute<list<string>, never>
+     */
+    protected function tags(): Attribute
+    {
+        return Attribute::get(function (): array {
+            $raw = data_get($this->extra_attributes, 'tags', []);
+
+            if (! is_array($raw)) {
+                return [];
+            }
+
+            return array_values(array_filter(array_map(
+                fn (mixed $item): string => ltrim(trim((string) $item), '#'),
+                $raw,
+            )));
+        });
+    }
+
+    /**
+     * Reference URL stored in extra_attributes['reference_url'].
+     *
+     * @return Attribute<string|null, never>
+     */
+    protected function referenceUrl(): Attribute
+    {
+        return Attribute::get(function (): ?string {
+            $url = data_get($this->extra_attributes, 'reference_url');
+
+            return is_string($url) && trim($url) !== '' ? trim($url) : null;
+        });
+    }
+
+    /**
      * Human-readable period string (e.g. "Jan 2024 – Sekarang").
      */
     protected function periodLabel(): Attribute
@@ -222,11 +279,20 @@ class PortofolioItem extends Model
             }
 
             $start = $this->start_date?->translatedFormat('M Y') ?? '—';
-            $end = $this->is_current
-                ? 'Sekarang'
-                : ($this->end_date?->translatedFormat('M Y') ?? '—');
 
-            return "{$start} – {$end}";
+            if ($this->is_current) {
+                return "{$start} – Sekarang";
+            }
+
+            if ($this->end_date === null) {
+                return $start;
+            }
+
+            if ($this->start_date !== null && $this->start_date->isSameDay($this->end_date)) {
+                return $this->start_date->translatedFormat('d M Y');
+            }
+
+            return "{$start} – ".$this->end_date->translatedFormat('M Y');
         });
     }
 }
