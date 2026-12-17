@@ -2,65 +2,64 @@
 
 namespace App\Policies;
 
-use App\Models\PortfolioItem;
+use App\Models\PortofolioItem;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
 
 class PortfolioItemPolicy
 {
     /**
-     * Determine whether the user can view any models.
+     * Determine whether the user can view their own portfolio list.
      */
     public function viewAny(User $user): bool
     {
-        return false;
+        return true;
     }
 
     /**
-     * Determine whether the user can view the model.
+     * Determine whether the user can view the portfolio record.
      */
-    public function view(User $user, PortfolioItem $portfolioItem): bool
+    public function view(User $user, PortofolioItem $portofolioItem): bool
     {
-        return false;
+        return (int) $portofolioItem->user_id === (int) $user->id;
     }
 
     /**
-     * Determine whether the user can create models.
+     * Determine whether the user can create portfolio records.
      */
     public function create(User $user): bool
     {
-        return false;
+        return true;
     }
 
     /**
-     * Determine whether the user can update the model.
+     * Determine whether the user can update the portfolio record.
      */
-    public function update(User $user, PortfolioItem $portfolioItem): bool
+    public function update(User $user, PortofolioItem $portofolioItem): bool
     {
-        return false;
+        return (int) $portofolioItem->user_id === (int) $user->id;
     }
 
     /**
-     * Determine whether the user can delete the model.
+     * Determine whether the user can delete the portfolio record.
      */
-    public function delete(User $user, PortfolioItem $portfolioItem): bool
+    public function delete(User $user, PortofolioItem $portofolioItem): bool
     {
-        return false;
+        return (int) $portofolioItem->user_id === (int) $user->id;
     }
 
     /**
-     * Determine whether the user can restore the model.
+     * Determine whether the user can restore the portfolio record.
      */
-    public function restore(User $user, PortfolioItem $portfolioItem): bool
+    public function restore(User $user, PortofolioItem $portofolioItem): bool
     {
-        return false;
+        return (int) $portofolioItem->user_id === (int) $user->id;
     }
 
     /**
-     * Determine whether the user can permanently delete the model.
+     * Determine whether the user can permanently delete the portfolio record.
      */
-    public function forceDelete(User $user, PortfolioItem $portfolioItem): bool
+    public function forceDelete(User $user, PortofolioItem $portofolioItem): bool
     {
-        return false;
+        return (int) $portofolioItem->user_id === (int) $user->id;
     }
 }

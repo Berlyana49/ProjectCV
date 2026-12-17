@@ -5,12 +5,12 @@ namespace App\Http\Controllers;
 use App\Http\Requests\UpsertUserProfileRequest;
 use App\Models\User;
 use App\Models\UserProfile;
+use App\Support\MasterPortfolioCatalog;
+use App\Support\PortfolioUserResolver;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -32,6 +32,8 @@ class UserProfileController extends Controller
             'user' => $user,
             'profile' => $profile,
             'isLocalPreviewUser' => $request->user() === null,
+            'sidebarCategories' => MasterPortfolioCatalog::sidebarDataFor($user),
+            'activeSubmoduleSlug' => 'personal-profile',
         ]);
     }
 
@@ -132,18 +134,6 @@ class UserProfileController extends Controller
      */
     private function resolveUser(Request $request): User
     {
-        if ($request->user() instanceof User) {
-            return $request->user();
-        }
-
-        if (app()->environment('local')) {
-            return User::query()->first() ?? User::query()->create([
-                'name' => 'Pengguna Demo',
-                'email' => 'demo@portocv.local',
-                'password' => Hash::make(Str::random(32)),
-            ]);
-        }
-
-        abort(401, 'Silakan login terlebih dahulu untuk mengakses Master Portfolio.');
+        return PortfolioUserResolver::resolve($request);
     }
 }
