@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\UserProfileController;
 use Illuminate\Http\Request;
+use App\Http\Controllers\CvBuilderController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -44,3 +45,6 @@ Route::get('/dashboard/user', function () {
 Route::get('/cv/{slug}', function (string $slug) {
     return view('cv.public-visitor', ['slug' => $slug]);
 })->name('cv.public');
+
+Route::get('/cv/preview/{template}', [CvBuilderController::class, 'previewTemplate'])
+    ->name('cv.preview');
