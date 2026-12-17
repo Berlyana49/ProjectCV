@@ -6,13 +6,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/**
- * Supporting document attachment for a Master Portfolio item.
- *
- * @note The current 2026_12_16_062109_create_portofolio_attachments_table migration
- *       only defines `id` and `timestamps`. Add the foreign keys and file metadata
- *       columns in the migration before persisting records to this table.
- */
 class PortofolioAttachment extends Model
 {
     use HasFactory;
