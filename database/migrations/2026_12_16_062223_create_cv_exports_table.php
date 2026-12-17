@@ -6,20 +6,17 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('cv_exports', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('cv_document_id')->constrained('cv_documents')->cascadeOnDelete();
+            $table->string('file_name');
+            $table->timestamp('exported_at')->useCurrent();
             $table->timestamps();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('cv_exports');
