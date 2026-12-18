@@ -4,6 +4,7 @@ use App\Http\Controllers\CvBuilderController;
 use App\Http\Controllers\PortfolioItemController;
 use App\Http\Controllers\PortofolioAttachmentController;
 use App\Http\Controllers\UserProfileController;
+use App\Models\User;
 use App\Support\MasterPortfolioCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -41,6 +42,30 @@ Route::prefix('master-portfolio')->name('master-portfolio.')->group(function () 
 Route::get('/login', function () {
     return view('auth.login');
 })->name('login');
+
+Route::get('/register', function () {
+    return view('auth.register');
+})->name('register');
+
+Route::post('/register', function (Request $request) {
+    $validated = $request->validate([
+        'name' => ['required', 'string', 'max:255'],
+        'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+        'password' => ['required', 'string', 'min:8', 'confirmed'],
+    ]);
+
+    $user = User::create([
+        'name' => $validated['name'],
+        'email' => $validated['email'],
+        'password' => $validated['password'],
+        'role' => 'user',
+    ]);
+
+    Auth::login($user);
+    $request->session()->regenerate();
+
+    return redirect()->route('dashboard.user');
+})->name('register.post');
 
 Route::post('/login', function (Request $request) {
     $credentials = $request->validate([
