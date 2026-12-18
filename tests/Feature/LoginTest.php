@@ -1,0 +1,76 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class LoginTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_login_page_is_available(): void
+    {
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('Masuk ke Akun');
+    }
+
+    public function test_super_admin_can_login(): void
+    {
+        $admin = User::factory()->create([
+            'email' => 'admin@example.com',
+            'password' => Hash::make('admin123'),
+            'role' => 'super_admin',
+        ]);
+
+        $this->post(route('login.post'), [
+            'email' => $admin->email,
+            'password' => 'admin123',
+            'role' => 'super_admin',
+        ])
+            ->assertRedirect(route('dashboard.super-admin'));
+
+        $this->assertAuthenticatedAs($admin);
+    }
+
+    public function test_registered_user_can_login(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'user@example.com',
+            'password' => Hash::make('user123'),
+            'role' => 'user',
+        ]);
+
+        $this->post(route('login.post'), [
+            'email' => $user->email,
+            'password' => 'user123',
+            'role' => 'user',
+        ])
+            ->assertRedirect(route('dashboard.user'));
+
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_login_rejects_wrong_role(): void
+    {
+        $admin = User::factory()->create([
+            'email' => 'admin@example.com',
+            'password' => Hash::make('admin123'),
+            'role' => 'super_admin',
+        ]);
+
+        $this->from(route('login'))
+            ->post(route('login.post'), [
+                'email' => $admin->email,
+                'password' => 'admin123',
+                'role' => 'user',
+            ])
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors('email');
+
+        $this->assertGuest();
+    }
+}

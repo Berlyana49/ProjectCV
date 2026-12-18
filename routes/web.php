@@ -6,6 +6,7 @@ use App\Http\Controllers\PortofolioAttachmentController;
 use App\Http\Controllers\UserProfileController;
 use App\Support\MasterPortfolioCatalog;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -42,14 +43,39 @@ Route::get('/login', function () {
 })->name('login');
 
 Route::post('/login', function (Request $request) {
-    $role = $request->input('role', 'registered_user');
+    $credentials = $request->validate([
+        'email' => ['required', 'email'],
+        'password' => ['required', 'string'],
+        'role' => ['required', 'in:super_admin,user'],
+    ]);
 
-    return match ($role) {
-        'super_admin' => redirect('/dashboard/super-admin'),
-        'registered_user' => redirect('/dashboard/user'),
-        default => redirect('/cv/public-demo'),
-    };
-});
+    $role = $credentials['role'];
+
+    if (! Auth::attempt([
+        'email' => $credentials['email'],
+        'password' => $credentials['password'],
+    ], $request->boolean('remember'))) {
+        return back()
+            ->withInput($request->only('email'))
+            ->withErrors(['email' => 'Email atau password tidak sesuai.']);
+    }
+
+    $user = $request->user();
+    if ((string) $user->role !== $role) {
+        Auth::logout();
+
+        return back()
+            ->withInput($request->only('email'))
+            ->withErrors(['email' => 'Akun ini tidak memiliki role yang dipilih.']);
+    }
+
+    $request->session()->regenerate();
+
+    return redirect()->intended(match ($role) {
+        'super_admin' => route('dashboard.super-admin'),
+        'user' => route('dashboard.user'),
+    });
+})->name('login.post');
 
 // Dashboard Super Administrator
 Route::get('/dashboard/super-admin', function () {

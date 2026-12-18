@@ -189,6 +189,11 @@ class MasterPortfolioItemsTest extends TestCase
         $this->actingAs($owner)->patch(route('master-portfolio.items.archive', $item))->assertRedirect();
         $this->assertFalse($item->fresh()->is_active);
 
+        // Consume the archive status flash before checking the record cards themselves.
+        $this->actingAs($owner)
+            ->get(route('master-portfolio.category', ['category' => 'work-experience']))
+            ->assertOk();
+
         $this->actingAs($owner)
             ->get(route('master-portfolio.category', ['category' => 'work-experience', 'status' => 'active']))
             ->assertDontSee('Senior Security Architect');

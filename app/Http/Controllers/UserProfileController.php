@@ -74,6 +74,8 @@ class UserProfileController extends Controller
                     $attributes,
                 );
             });
+
+            $user->unsetRelation('profile');
         } catch (\Throwable $exception) {
             if ($newPhotoPath !== null) {
                 Storage::disk('local')->delete($newPhotoPath);
