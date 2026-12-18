@@ -62,7 +62,7 @@
             @endif
 
             <!-- Form Login Admin & Registered User -->
-            <form method="POST" action="{{ route('login.post') }}" id="form-login" class="mt-6 space-y-4">
+            <form method="POST" action="{{ route('login') }}" id="form-login" class="mt-6 space-y-4">
                 @csrf
                 <input type="hidden" name="role" id="role-input" value="super_admin">
 
