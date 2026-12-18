@@ -1,10 +1,11 @@
 <?php
 
+use App\Http\Controllers\CvBuilderController;
 use App\Http\Controllers\PortfolioItemController;
 use App\Http\Controllers\PortofolioAttachmentController;
 use App\Http\Controllers\UserProfileController;
+use App\Support\MasterPortfolioCatalog;
 use Illuminate\Http\Request;
-use App\Http\Controllers\CvBuilderController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -67,3 +68,9 @@ Route::get('/cv/{slug}', function (string $slug) {
 
 Route::get('/cv/preview/{template}', [CvBuilderController::class, 'previewTemplate'])
     ->name('cv.preview');
+
+Route::middleware('auth')->group(function () {
+    Route::get('/cv/{cv}/download-pdf', [CvBuilderController::class, 'downloadPdf'])
+        ->whereNumber('cv')
+        ->name('cv.download-pdf');
+});

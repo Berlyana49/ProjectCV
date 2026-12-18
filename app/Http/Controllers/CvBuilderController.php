@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CvDocument;
+use App\Models\CvExport;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+
 
 class CvBuilderController extends Controller
 {
@@ -526,11 +530,31 @@ class CvBuilderController extends Controller
     }
 
     /**
-     * Display a listing of the resource.
+     * Download the specified CV as a PDF.
      */
-    public function index()
+    public function downloadPdf(Request $request, int $cvId)
     {
-        //
+        $cv = CvDocument::with([
+            'user.profile',
+            'sections' => fn ($q) => $q->where('is_visible', true),
+            'sections.items.portofolioItem',
+            'sections.items.override',
+        ])
+            ->where('user_id', $request->user()->id)
+            ->findOrFail($cvId);
+
+        $slug = str($cv->title)->slug()->value();
+        $fileName = ($slug !== '' ? $slug : 'cv').'.pdf';
+
+        if (class_exists(CvExport::class)) {
+            CvExport::create([
+                'cv_document_id' => $cv->id,
+                'file_name' => $fileName,
+                'exported_at' => now(),
+            ]);
+        }
+
+        return Pdf::loadView('cv.pdf', compact('cv'))->download($fileName);
     }
 
     /**

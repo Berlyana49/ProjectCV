@@ -11,7 +11,7 @@ class CvSectionItem extends Model
     protected $fillable = [
         'cv_section_id',
         'portofolio_item_id',
-        'soft_order',
+        'sort_order',
     ];
 
     public function section(): BelongsTo
@@ -26,6 +26,6 @@ class CvSectionItem extends Model
 
     public function override(): HasOne
     {
-        return $this->hasOne(CvSectionItemOverride::class);
+        return $this->hasOne(CvItemOverride::class, 'cv_section_item_id');
     }
 }

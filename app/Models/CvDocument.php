@@ -23,7 +23,7 @@ class CvDocument extends Model
 
     public function sections(): HasMany
     {
-        return $this->hasMany(CvSection::class)->orderBy('soft_order');
+        return $this->hasMany(CvSection::class)->orderBy('sort_order');
     }
 
     public function exports(): HasMany

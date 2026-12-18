@@ -11,8 +11,8 @@ class CvSection extends Model
     protected $fillable = [
         'cv_document_id',
         'portofolio_category_id',
-        'tittle',
-        'soft_order',
+        'title',
+        'sort_order',
         'is_visible',
     ];
 
@@ -26,8 +26,13 @@ class CvSection extends Model
         return $this->belongsTo(CvDocument::class, 'cv_document_id');
     }
 
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(PortofolioCategory::class, 'portofolio_category_id');
+    }
+
     public function items(): HasMany
     {
-        return $this->hasMany(CvSectionItem::class)->orderBy('soft_order');
+        return $this->hasMany(CvSectionItem::class)->orderBy('sort_order');
     }
 }
