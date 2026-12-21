@@ -9,9 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+Route::get('/', fn () => redirect()->route('login'));
 
 Route::prefix('master-portfolio')->name('master-portfolio.')->group(function () {
     Route::get('/', fn () => redirect()->route('master-portfolio.category', ['category' => 'education']))
@@ -77,6 +75,15 @@ Route::post('/login', function (Request $request) {
     });
 })->name('login.post');
 
+// Redirect /dashboard ke dashboard utama sesuai role (default: dashboard user)
+Route::get('/dashboard', function (Request $request) {
+    if ((string) $request->user()?->role === 'super_admin') {
+        return redirect()->route('dashboard.super-admin');
+    }
+
+    return redirect()->route('dashboard.user');
+})->name('dashboard');
+
 // Dashboard Super Administrator
 Route::get('/dashboard/super-admin', function () {
     return view('dashboards.super-admin');
@@ -86,6 +93,11 @@ Route::get('/dashboard/super-admin', function () {
 Route::get('/dashboard/user', function () {
     return view('dashboards.registered-user');
 })->name('dashboard.user');
+
+// CV Builder: My CVs, Templates & Builder (didaftarkan sebelum /cv/{slug} agar tidak tertangkap route publik)
+Route::get('/cv/my-cvs', [CvBuilderController::class, 'myCvs'])->name('cv.my-cvs');
+Route::get('/cv/templates', [CvBuilderController::class, 'templates'])->name('cv.templates');
+Route::get('/cv/builder', [CvBuilderController::class, 'builder'])->name('cv.builder');
 
 // Halaman Public Visitor
 Route::get('/cv/{slug}', function (string $slug) {

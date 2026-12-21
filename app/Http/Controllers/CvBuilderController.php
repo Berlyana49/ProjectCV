@@ -6,21 +6,515 @@ use App\Models\CvDocument;
 use App\Models\CvExport;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
-
 
 class CvBuilderController extends Controller
 {
     /**
-     * Preview a CV template using dummy data.
+     * Display the My CVs & Published Versions management page using dummy data.
      */
-    public function previewTemplate(string $template = 'ats-friendly'): View
+    public function myCvs(Request $request): View
+    {
+        $user = $request->user();
+        $cvs = $this->dummyMyCvs();
+
+        $publishedCount = count(array_filter($cvs, static fn (array $item): bool => $item['status'] === 'published'));
+        $draftCount = count(array_filter($cvs, static fn (array $item): bool => $item['status'] === 'draft'));
+        $archivedCount = count(array_filter($cvs, static fn (array $item): bool => $item['status'] === 'archived'));
+
+        return view('cv.my-cvs', [
+            'currentUser' => [
+                'name' => $user?->name ?? 'Ir. Asep Surahmat, M.Kom.',
+                'role_label' => 'Registered User',
+            ],
+            'stats' => [
+                'total_versions' => count($cvs),
+                'published_count' => $publishedCount,
+                'draft_count' => $draftCount,
+                'snapshot_count' => 14,
+                'archived_count' => $archivedCount,
+            ],
+            'statusFlow' => [
+                [
+                    'step' => '1. Draft',
+                    'description' => 'Edit konten & live preview (privat)',
+                    'is_highlighted' => false,
+                ],
+                [
+                    'step' => '2. Saved Version',
+                    'description' => 'Snapshot tersimpan & siap ekspor PDF',
+                    'is_highlighted' => false,
+                ],
+                [
+                    'step' => '3. Published',
+                    'description' => 'Versi publik aktif via Public URL',
+                    'is_highlighted' => true,
+                ],
+            ],
+            'cvs' => $cvs,
+        ]);
+    }
+
+    /**
+     * Display the 3-panel CV Builder workspace using dummy data.
+     */
+    public function builder(Request $request): View
+    {
+        $isNew = $request->boolean('new');
+        $isResume = $request->boolean('resume') && ! $isNew;
+        $hasCvParam = $request->filled('cv');
+        $cvs = collect($this->dummyMyCvs());
+        $selectedCv = ($isNew || ($isResume && ! $hasCvParam))
+            ? null
+            : ($cvs->firstWhere('id', (int) $request->query('cv', 2)) ?? $cvs->firstWhere('id', 2));
+
+        $catalog = $this->templateCatalog();
+        $defaultTemplate = $selectedCv['template_slug'] ?? 'ats-friendly';
+        $template = $this->resolveTemplateSlug((string) $request->query('template', $defaultTemplate), $defaultTemplate);
+
+        $templates = [];
+        foreach ($catalog as $slug => $meta) {
+            $templates[] = [
+                'slug' => $slug,
+                'code' => $meta['code'],
+                'name' => Str::before($meta['title'], ' — '),
+            ];
+        }
+
+        $requestedStep = (int) $request->query('step', 1);
+        $activeStep = $isNew ? 1 : max(1, min(7, $requestedStep));
+
+        $builder = $this->dummyBuilderData($template);
+        if ($isNew || ($isResume && ! $hasCvParam)) {
+            $builder = $this->emptyNewBuilderState($builder);
+        }
+
+        return view('cv.builder', [
+            'cvMeta' => [
+                'id' => $selectedCv['id'] ?? null,
+                'title' => $selectedCv['title'] ?? '',
+                'purpose' => $selectedCv ? ($selectedCv['headline'].' — Versi CV Terstruktur') : '',
+                'public_slug' => $selectedCv['public_slug'] ?? ($selectedCv ? Str::slug($selectedCv['title']) : ''),
+                'version' => $selectedCv['version'] ?? 'v0.1',
+                'status' => $selectedCv['status'] ?? 'draft',
+                'status_label' => $selectedCv['status_label'] ?? 'Draft',
+                'is_new' => $isNew,
+                'is_resume' => $isResume,
+            ],
+            'steps' => [
+                ['number' => 1, 'label' => 'Create New CV'],
+                ['number' => 2, 'label' => 'Personal Information'],
+                ['number' => 3, 'label' => 'Select Portfolio'],
+                ['number' => 4, 'label' => 'Manage Content'],
+                ['number' => 5, 'label' => 'Choose Template'],
+                ['number' => 6, 'label' => 'Live Preview'],
+                ['number' => 7, 'label' => 'Save & Export'],
+            ],
+            'activeStep' => $activeStep,
+            'templates' => $templates,
+            'builder' => $builder,
+        ]);
+    }
+
+    /**
+     * Display the CV Templates gallery showing all 6 master templates with live A4 thumbnails.
+     */
+    public function templates(): View
+    {
+        $descriptions = [
+            'ats-friendly' => [
+                'layout_key' => '1-kolom',
+                'layout_label' => '1 Kolom',
+                'description' => '1 kolom bersih dominan hitam-putih untuk lolos pembacaan sistem ATS dan rekrutmen korporat.',
+            ],
+            'corporate' => [
+                'layout_key' => '1-kolom',
+                'layout_label' => '1 Kolom',
+                'description' => 'Header blok navy formal dengan aksen biru tegas, ideal untuk profesional industri & trainer.',
+            ],
+            'modern' => [
+                'layout_key' => '2-kolom',
+                'layout_label' => '2 Kolom',
+                'description' => 'Layout 2 kolom dengan sidebar gelap, avatar inisial/foto, kontak, dan keahlian utama.',
+            ],
+            'academic' => [
+                'layout_key' => '1-kolom',
+                'layout_label' => '1 Kolom',
+                'description' => 'Tipografi serif formal untuk dosen dan peneliti dengan fokus pendidikan, riset, publikasi, dan HKI.',
+            ],
+            'executive' => [
+                'layout_key' => '2-kolom',
+                'layout_label' => '2 Kolom',
+                'description' => 'Sidebar eksekutif beraksen tegas dengan ringkasan kepemimpinan, kredensial, dan keahlian strategis.',
+            ],
+            'minimalist' => [
+                'layout_key' => '1-kolom',
+                'layout_label' => '1 Kolom',
+                'description' => 'Whitespace lega dan tipografi ringan yang menonjolkan pengalaman serta pencapaian utama.',
+            ],
+        ];
+
+        $templates = [];
+        foreach ($this->templateCatalog() as $slug => $meta) {
+            $previewState = $this->dummyBuilderData($slug);
+            $cvInfo = $this->dummyCvData($slug);
+            $previewState['personal']['full_name'] = $cvInfo['full_name'];
+            $previewState['personal']['initials'] = $cvInfo['initials'];
+            $previewState['personal']['headline'] = $cvInfo['headline'];
+            $previewState['personal']['email'] = $cvInfo['contact']['email'];
+            $previewState['personal']['location'] = $cvInfo['contact']['location'];
+            $previewState['summary'] = $cvInfo['summary'] !== '' ? $cvInfo['summary'] : $previewState['summary'];
+
+            $extra = $descriptions[$slug];
+            $templates[] = [
+                'slug' => $slug,
+                'code' => $meta['code'],
+                'name' => Str::before($meta['title'], ' — '),
+                'title' => $meta['title'],
+                'layout_key' => $extra['layout_key'],
+                'layout_label' => $extra['layout_label'],
+                'description' => $extra['description'],
+                'preview_state' => $previewState,
+            ];
+        }
+
+        return view('cv.templates', [
+            'templates' => $templates,
+        ]);
+    }
+
+    /**
+     * Dummy builder state (sections + Master Portfolio records) for the CV Builder.
+     *
+     * @return array{
+     *     template: string,
+     *     active_section: string,
+     *     personal: array{full_name: string, initials: string, headline: string, email: string, phone: string, location: string, portfolio_url: string},
+     *     summary: string,
+     *     sections: list<array{
+     *         key: string,
+     *         label: string,
+     *         preview_title: string,
+     *         type: 'fields'|'text'|'records',
+     *         display: 'list'|'inline'|'text'|'header',
+     *         enabled: bool,
+     *         helper: string,
+     *         items: list<array{id: string, title: string, organization: string|null, year: string, role: string|null, description: string, tag: string, selected: bool, override_title: string|null, override_description: string|null}>,
+     *     }>,
+     * }
+     */
+    private function dummyBuilderData(string $template): array
+    {
+        $record = static fn (string $id, string $title, ?string $organization, string $year, ?string $role, string $description, string $tag, bool $selected, ?string $overrideDescription = null): array => [
+            'id' => $id,
+            'title' => $title,
+            'organization' => $organization,
+            'year' => $year,
+            'role' => $role,
+            'description' => $description,
+            'tag' => $tag,
+            'selected' => $selected,
+            'override_title' => null,
+            'override_description' => $overrideDescription,
+        ];
+
+        return [
+            'template' => $template,
+            'active_section' => 'training',
+            'personal' => [
+                'full_name' => 'Ir. Asep Surahmat, M.Kom.',
+                'initials' => 'AS',
+                'headline' => 'Professional IT Trainer',
+                'email' => 'asep.surahmat@institusi.ac.id',
+                'phone' => '+62 812-3456-7890',
+                'location' => 'Jakarta, Indonesia',
+                'portfolio_url' => 'portocv.id/cv/asep-trainer',
+            ],
+            'summary' => 'Pelatih TI profesional dengan pengalaman lebih dari 12 tahun di bidang IT Governance, Risk Management, dan analitik data korporat.',
+            'sections' => [
+                [
+                    'key' => 'personal',
+                    'label' => 'Personal Information',
+                    'preview_title' => 'Personal Information',
+                    'type' => 'fields',
+                    'display' => 'header',
+                    'enabled' => true,
+                    'helper' => 'Data diambil dari profil Master Portfolio. Perubahan di sini hanya berlaku untuk versi CV ini.',
+                    'items' => [],
+                ],
+                [
+                    'key' => 'summary',
+                    'label' => 'Professional Summary',
+                    'preview_title' => 'Professional Summary',
+                    'type' => 'text',
+                    'display' => 'text',
+                    'enabled' => true,
+                    'helper' => 'Tulis ringkasan profesional khusus untuk versi CV ini.',
+                    'items' => [],
+                ],
+                [
+                    'key' => 'work',
+                    'label' => 'Work Experience',
+                    'preview_title' => 'Work Experience',
+                    'type' => 'records',
+                    'display' => 'list',
+                    'enabled' => true,
+                    'helper' => 'Centang record dari Master Portfolio yang ingin ditampilkan pada CV ini.',
+                    'items' => [
+                        $record('work-1', 'Principal IT Governance Consultant', 'Mandiri Konsultan TI', '2021 – Sekarang', null, 'Asesmen COBIT 2019 & ISO 27001', 'Konsultan', true),
+                        $record('work-2', 'Dosen & Peneliti', 'Fakultas Ilmu Komputer', '2016 – Sekarang', null, 'Tata Kelola TI & AI Terapan', 'Akademik', true),
+                        $record('work-3', 'Senior Security Analyst', 'Mandiri Cyber Lab', '2012 – 2016', null, 'Arsitektur WAF & Zero-Trust', 'Keamanan', false),
+                    ],
+                ],
+                [
+                    'key' => 'training',
+                    'label' => 'Training Experience',
+                    'preview_title' => 'Training Experience',
+                    'type' => 'records',
+                    'display' => 'list',
+                    'enabled' => true,
+                    'helper' => 'Centang record dari Master Portfolio yang ingin ditampilkan pada CV ini.',
+                    'items' => [
+                        $record('training-1', 'IT Governance', 'Samora Group', '2026', 'Lead Trainer', 'Tata kelola TI korporat', 'Governance', true, 'Override deskripsi lokal aktif'),
+                        $record('training-2', 'Risk Sharing Forum', 'RU Dumai', '2026', 'Keynote Speaker', 'Manajemen Risiko TI Korporat', 'Risk', true),
+                        $record('training-3', 'Power Query Training', null, '2025', 'Corporate Trainer', 'Analitik & Pengolahan Data', 'Data', true),
+                        $record('training-4', 'Cyber Security Workshop', null, '2025', 'Instruktur', 'Tidak dipilih untuk versi CV ini', 'Security', false),
+                        $record('training-5', 'IT Service Management', null, '2024', 'Trainer', 'Kerangka Kerja ITIL v4', 'Governance', false),
+                    ],
+                ],
+                [
+                    'key' => 'certifications',
+                    'label' => 'Certifications',
+                    'preview_title' => 'Certifications',
+                    'type' => 'records',
+                    'display' => 'inline',
+                    'enabled' => true,
+                    'helper' => 'Pilih sertifikasi yang relevan untuk versi CV ini.',
+                    'items' => [
+                        $record('cert-1', 'COBIT 2019 Foundation', 'ISACA', '2023', null, 'Tata kelola TI enterprise', 'Governance', true),
+                        $record('cert-2', 'ISO/IEC 27001 Lead Auditor', 'PECB', '2022', null, 'Audit sistem manajemen keamanan informasi', 'Security', true),
+                        $record('cert-3', 'ITIL v4 Foundation', 'Axelos', '2021', null, 'Manajemen layanan TI', 'Governance', true),
+                        $record('cert-4', 'CISSP', 'ISC2', '2020', null, 'Keamanan informasi profesional', 'Security', false),
+                    ],
+                ],
+                [
+                    'key' => 'skills',
+                    'label' => 'Skills',
+                    'preview_title' => 'Skills',
+                    'type' => 'records',
+                    'display' => 'inline',
+                    'enabled' => true,
+                    'helper' => 'Pilih keahlian utama yang ingin ditonjolkan.',
+                    'items' => [
+                        $record('skill-1', 'IT Governance', null, '', null, 'COBIT, ITIL, ISO 27001', 'Governance', true),
+                        $record('skill-2', 'Risk Management', null, '', null, 'ISO 31000, Risk Register', 'Risk', true),
+                        $record('skill-3', 'Power BI & Power Query', null, '', null, 'Analitik data korporat', 'Data', true),
+                        $record('skill-4', 'Public Speaking', null, '', null, 'Fasilitasi kelas & forum', 'Soft Skill', false),
+                    ],
+                ],
+                [
+                    'key' => 'education',
+                    'label' => 'Education',
+                    'preview_title' => 'Education',
+                    'type' => 'records',
+                    'display' => 'inline',
+                    'enabled' => true,
+                    'helper' => 'Pilih riwayat pendidikan yang ditampilkan.',
+                    'items' => [
+                        $record('edu-1', 'Magister Ilmu Komputer (M.Kom.)', 'Universitas Indonesia', '2015', null, 'Tata Kelola TI', 'Pascasarjana', true),
+                        $record('edu-2', 'Sarjana Teknik Informatika (Ir.)', 'Institut Teknologi Bandung', '2011', null, 'Rekayasa Perangkat Lunak', 'Sarjana', true),
+                    ],
+                ],
+                [
+                    'key' => 'publications',
+                    'label' => 'Publications',
+                    'preview_title' => 'Publications',
+                    'type' => 'records',
+                    'display' => 'list',
+                    'enabled' => false,
+                    'helper' => 'Pilih publikasi ilmiah yang ingin ditampilkan.',
+                    'items' => [
+                        $record('pub-1', 'Leveraging AI in Disaster Management', 'International Journal of Applied AI', '2026', 'Penulis Utama', 'Scopus Q2', 'Jurnal', true),
+                        $record('pub-2', 'AI-Based Waste Detection for Smart Cities', 'IEEE Access', '2025', 'Penulis Pendamping', 'Scopus Q1', 'Jurnal', false),
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Dummy list of user CV versions for My CVs & Published CVs preview.
+     *
+     * @return list<array{
+     *     id: int,
+     *     title: string,
+     *     headline: string,
+     *     public_slug: string|null,
+     *     public_url: string|null,
+     *     template_name: string,
+     *     template_slug: string,
+     *     version: string,
+     *     status: 'published'|'draft'|'archived',
+     *     status_label: string,
+     *     needs_sync: bool,
+     *     sync_count: int,
+     *     is_private: bool,
+     * }>
+     */
+    private function dummyMyCvs(): array
+    {
+        return [
+            [
+                'id' => 1,
+                'title' => 'CV Akademik 2026',
+                'headline' => 'Lecturer & Researcher',
+                'public_slug' => 'asep-akademik',
+                'public_url' => 'portocv.id/cv/asep-akademik',
+                'template_name' => 'Academic',
+                'template_slug' => 'academic',
+                'version' => 'v1.2',
+                'status' => 'published',
+                'status_label' => 'Published',
+                'needs_sync' => false,
+                'sync_count' => 0,
+                'is_private' => false,
+            ],
+            [
+                'id' => 2,
+                'title' => 'CV Professional Trainer',
+                'headline' => 'Professional IT Trainer',
+                'public_slug' => 'asep-trainer',
+                'public_url' => 'portocv.id/cv/asep-trainer',
+                'template_name' => 'Corporate',
+                'template_slug' => 'corporate',
+                'version' => 'v2.0',
+                'status' => 'published',
+                'status_label' => 'Published',
+                'needs_sync' => false,
+                'sync_count' => 0,
+                'is_private' => false,
+            ],
+            [
+                'id' => 3,
+                'title' => 'CV Technopreneur',
+                'headline' => 'Technology Entrepreneur',
+                'public_slug' => null,
+                'public_url' => null,
+                'template_name' => 'Modern',
+                'template_slug' => 'modern',
+                'version' => 'v0.4',
+                'status' => 'draft',
+                'status_label' => 'Draft',
+                'needs_sync' => true,
+                'sync_count' => 2,
+                'is_private' => true,
+            ],
+            [
+                'id' => 4,
+                'title' => 'CV IT Governance Consultant',
+                'headline' => 'IT Governance Advisor',
+                'public_slug' => null,
+                'public_url' => null,
+                'template_name' => 'Executive',
+                'template_slug' => 'executive',
+                'version' => 'v0.2',
+                'status' => 'draft',
+                'status_label' => 'Draft',
+                'needs_sync' => false,
+                'sync_count' => 0,
+                'is_private' => true,
+            ],
+            [
+                'id' => 5,
+                'title' => 'CV Konsultan Keamanan Siber',
+                'headline' => 'Lead CyberSecurity & IT Trainer',
+                'public_slug' => 'asep-cybersecurity',
+                'public_url' => 'portocv.id/cv/asep-cybersecurity',
+                'template_name' => 'ATS Friendly',
+                'template_slug' => 'ats-friendly',
+                'version' => 'v1.5',
+                'status' => 'published',
+                'status_label' => 'Published',
+                'needs_sync' => false,
+                'sync_count' => 0,
+                'is_private' => false,
+            ],
+            [
+                'id' => 6,
+                'title' => 'CV Ringkas Portofolio 2026',
+                'headline' => 'Consultant · Lecturer · IT Trainer',
+                'public_slug' => null,
+                'public_url' => null,
+                'template_name' => 'Minimalist',
+                'template_slug' => 'minimalist',
+                'version' => 'v0.3',
+                'status' => 'draft',
+                'status_label' => 'Draft',
+                'needs_sync' => false,
+                'sync_count' => 0,
+                'is_private' => true,
+            ],
+            [
+                'id' => 7,
+                'title' => 'CV Hibah Riset Nasional',
+                'headline' => 'Principal Investigator AI Governance',
+                'public_slug' => null,
+                'public_url' => null,
+                'template_name' => 'Academic',
+                'template_slug' => 'academic',
+                'version' => 'v0.1',
+                'status' => 'draft',
+                'status_label' => 'Draft',
+                'needs_sync' => true,
+                'sync_count' => 1,
+                'is_private' => true,
+            ],
+            [
+                'id' => 8,
+                'title' => 'CV Konferensi Nasional 2024',
+                'headline' => 'Keynote Speaker & IT Auditor',
+                'public_slug' => null,
+                'public_url' => null,
+                'template_name' => 'Corporate',
+                'template_slug' => 'corporate',
+                'version' => 'v1.0',
+                'status' => 'archived',
+                'status_label' => 'Arsip',
+                'needs_sync' => false,
+                'sync_count' => 0,
+                'is_private' => true,
+            ],
+        ];
+    }
+
+    /**
+     * Preview a CV template using dummy data or synced builder state.
+     */
+    public function previewTemplate(Request $request, string $template = 'ats-friendly'): View
     {
         $catalog = $this->templateCatalog();
 
         abort_unless(array_key_exists($template, $catalog), 404);
 
         $meta = $catalog[$template];
+
+        if ($request->filled('previewKey')) {
+            $fallback = $this->dummyBuilderData($template);
+            if ($request->query('cv') === 'new') {
+                $fallback = $this->emptyNewBuilderState($fallback);
+            }
+
+            return view('cv.full-preview', [
+                'template' => $template,
+                'templateMeta' => $meta,
+                'templateCatalog' => $catalog,
+                'previewKey' => (string) $request->query('previewKey'),
+                'cvId' => $request->query('cv') !== 'new' ? $request->query('cv') : null,
+                'fallbackBuilder' => $fallback,
+            ]);
+        }
+
         $cv = $this->dummyCvData($template);
 
         $viewName = "cv.templates.{$template}";
@@ -33,6 +527,60 @@ class CvBuilderController extends Controller
             'template' => $template,
             'templateMeta' => $meta,
         ]);
+    }
+
+    /**
+     * Resolve a template query parameter (slug or T1-T6 code) into a catalog slug.
+     */
+    private function resolveTemplateSlug(string $requested, string $fallback): string
+    {
+        $catalog = $this->templateCatalog();
+        $normalized = strtolower(trim($requested));
+
+        if (array_key_exists($normalized, $catalog)) {
+            return $normalized;
+        }
+
+        foreach ($catalog as $slug => $meta) {
+            if (strtolower($meta['code']) === $normalized) {
+                return $slug;
+            }
+        }
+
+        return $fallback;
+    }
+
+    /**
+     * Clear personal info, summary, and selected records for a brand-new CV.
+     *
+     * @param  array<string, mixed>  $builder
+     * @return array<string, mixed>
+     */
+    private function emptyNewBuilderState(array $builder): array
+    {
+        $builder['personal'] = [
+            'full_name' => '',
+            'initials' => '',
+            'headline' => '',
+            'email' => '',
+            'phone' => '',
+            'location' => '',
+            'portfolio_url' => '',
+        ];
+        $builder['summary'] = '';
+
+        foreach ($builder['sections'] as &$section) {
+            if ($section['type'] === 'records') {
+                foreach ($section['items'] as &$item) {
+                    $item['selected'] = false;
+                    $item['override_title'] = null;
+                    $item['override_description'] = null;
+                }
+            }
+        }
+        unset($section, $item);
+
+        return $builder;
     }
 
     /**
@@ -60,18 +608,18 @@ class CvBuilderController extends Controller
             ],
             'academic' => [
                 'code' => 'T4',
-                'title' => 'Academic — Riset, Publikasi & Pengalaman Akademik',
-                'fallback_view' => 'ats-friendly',
+                'title' => 'Academic — Tipografi Serif (Pendidikan, Riset, Publikasi, HKI)',
+                'fallback_view' => 'academic',
             ],
             'executive' => [
                 'code' => 'T5',
-                'title' => 'Executive — Kepemimpinan & Dampak Strategis',
-                'fallback_view' => 'corporate',
+                'title' => 'Executive — Aksen Garis Tebal & Summary Menonjol',
+                'fallback_view' => 'executive',
             ],
             'minimalist' => [
                 'code' => 'T6',
-                'title' => 'Minimalist — Bersih, Ringkas & Fokus Portofolio',
-                'fallback_view' => 'ats-friendly',
+                'title' => 'Minimalist — Whitespace Lega & Tipografi Ringan',
+                'fallback_view' => 'minimalist',
             ],
         ];
     }
@@ -90,6 +638,8 @@ class CvBuilderController extends Controller
      *         location: string,
      *         portfolio_url: string,
      *         portfolio_label?: string,
+     *         orcid?: string,
+     *         sinta_id?: string,
      *     },
      *     summary: string,
      *     experiences: list<array{
@@ -104,6 +654,7 @@ class CvBuilderController extends Controller
      *         institution: string,
      *         period: string,
      *         note: string|null,
+     *         display?: string,
      *     }>,
      *     certifications: list<array{
      *         name: string,
@@ -111,6 +662,20 @@ class CvBuilderController extends Controller
      *     }>,
      *     technical_skills: list<string>,
      *     trainings_speaking: list<string>,
+     *     publications?: list<array{
+     *         title: string,
+     *         year: string,
+     *         role: string,
+     *         venue: string,
+     *         doi: string,
+     *     }>,
+     *     research_grants?: list<array{
+     *         role: string,
+     *         title: string,
+     *         source: string,
+     *         year: string,
+     *     }>,
+     *     ip_community?: list<string>,
      * }
      */
     private function dummyCvData(string $template): array
@@ -259,199 +824,224 @@ class CvBuilderController extends Controller
                 ],
             ],
             'academic' => [
-                'full_name' => 'Prof. Dr. Hendra Wijaya, M.Sc.',
-                'initials' => 'HW',
+                'full_name' => 'Ir. Asep Surahmat, M.Kom.',
+                'initials' => 'AS',
                 'avatar_url' => null,
-                'headline' => 'Professor of Data Science & Distributed Systems',
+                'headline' => 'Lecturer & Researcher · Fakultas Ilmu Komputer',
                 'contact' => [
-                    'email' => 'hendra.wijaya@ugm.ac.id',
-                    'phone' => '+62 812-2700-1188',
-                    'location' => 'Yogyakarta, Indonesia',
-                    'portfolio_url' => 'portocv.id/p/hendra-wijaya',
+                    'email' => 'asep.surahmat@institusi.ac.id',
+                    'phone' => '',
+                    'location' => '',
+                    'portfolio_url' => '',
+                    'orcid' => '0000-0002-1842-9104',
+                    'sinta_id' => '6124890',
                 ],
-                'summary' => 'Guru Besar Ilmu Komputer dengan fokus penelitian sistem terdistribusi, analitik data skala besar, 38 publikasi jurnal bereputasi Scopus Q1/Q2, serta kolaborasi riset internasional di Asia dan Eropa.',
+                'summary' => '',
                 'experiences' => [
                     [
-                        'role' => 'Kepala Pusat Riset Kecerdasan Data',
-                        'organization' => 'Universitas Gadjah Mada',
-                        'period' => '2019 – Sekarang',
-                        'location' => 'Yogyakarta',
-                        'highlights' => [
-                            'Mengelola hibah riset konsorsium nasional senilai Rp4,5 miliar untuk komputasi edge cerdas.',
-                            'Menjadi promotor 18 kandidat doktor dan reviewer tetap jurnal IEEE Transactions.',
-                        ],
+                        'role' => 'Tata Kelola & Audit Sistem Informasi',
+                        'organization' => 'Prodi Sistem Informasi',
+                        'period' => '2018 – Sekarang',
+                        'location' => null,
+                        'highlights' => [],
                     ],
                     [
-                        'role' => 'Visiting Researcher',
-                        'organization' => 'TU Delft — Distributed Systems Group',
-                        'period' => '2016 – 2018',
-                        'location' => 'Delft, Belanda',
-                        'highlights' => [
-                            'Meneliti protokol konsensus hemat energi untuk klaster komputasi berbasis sensor IoT.',
-                        ],
+                        'role' => 'Kecerdasan Buatan Terapan & Pembelajaran Mesin',
+                        'organization' => 'Prodi Teknik Informatika',
+                        'period' => '2020 – Sekarang',
+                        'location' => null,
+                        'highlights' => [],
                     ],
                 ],
                 'educations' => [
                     [
-                        'degree' => 'Ph.D. in Computer Science',
-                        'institution' => 'National University of Singapore',
-                        'period' => '2011 – 2015',
-                        'note' => 'Best Dissertation Award',
+                        'degree' => 'Magister Ilmu Komputer (M.Kom.)',
+                        'institution' => 'Universitas Indonesia',
+                        'period' => '2013 – 2015',
+                        'note' => null,
                     ],
                     [
-                        'degree' => 'M.Sc. in Informatics',
-                        'institution' => 'Universitas Gadjah Mada',
-                        'period' => '2008 – 2010',
-                        'note' => 'Cum Laude',
+                        'degree' => 'Sarjana Teknik Informatika (Ir.)',
+                        'institution' => 'Institut Teknologi Bandung',
+                        'period' => '2007 – 2011',
+                        'note' => null,
                     ],
                 ],
-                'certifications' => [
+                'certifications' => [],
+                'technical_skills' => [],
+                'trainings_speaking' => [],
+                'publications' => [
                     [
-                        'name' => 'Reviewer Bersertifikat IEEE Senior Member',
+                        'title' => 'Leveraging AI in Disaster Management: A Decision Support Framework',
+                        'year' => '2026',
+                        'role' => 'Penulis Utama',
+                        'venue' => 'International Journal of Applied AI (Scopus Q2)',
+                        'doi' => '10.1016/ijai.2026.014',
+                    ],
+                    [
+                        'title' => 'AI-Based Waste Detection and Efficient Classification for Smart Cities',
+                        'year' => '2025',
+                        'role' => 'Penulis Pendamping',
+                        'venue' => 'IEEE Access (Scopus Q1)',
+                        'doi' => '10.1109/ACCESS.2025.88412',
+                    ],
+                ],
+                'research_grants' => [
+                    [
+                        'role' => 'Ketua Peneliti',
+                        'title' => 'Model Kesiapan Tata Kelola AI Perguruan Tinggi',
+                        'source' => 'Hibah Nasional',
+                        'year' => '2025',
+                    ],
+                    [
+                        'role' => 'Anggota Peneliti',
+                        'title' => 'Arsitektur Keamanan Data Akademik Terdistribusi',
+                        'source' => 'Hibah Institusi',
                         'year' => '2024',
                     ],
-                    [
-                        'name' => 'NVIDIA Deep Learning Institute Certified Instructor',
-                        'year' => '2023',
-                    ],
                 ],
-                'technical_skills' => [
-                    'Distributed Systems',
-                    'Apache Spark',
-                    'Machine Learning',
-                    'Graph Analytics',
-                    'Python',
-                    'LaTeX',
-                ],
-                'trainings_speaking' => [
-                    'Keynote Speaker: International Conference on Big Data & Cloud Computing (2025)',
+                'ip_community' => [
+                    'Hak Cipta Program Komputer: Sistem Manajemen Portofolio Akademik PortoCV (EC0020261420)',
+                    'Pendampingan Digitalisasi Tata Kelola Data Pendidikan — Mitra Sekolah Wilayah Jawa Barat (2025)',
                 ],
             ],
             'executive' => [
-                'full_name' => 'Budi Santoso, M.B.A.',
-                'initials' => 'BS',
+                'full_name' => 'Ir. Asep Surahmat, M.Kom.',
+                'initials' => 'AS',
                 'avatar_url' => null,
-                'headline' => 'Chief Technology Officer & Digital Transformation Leader',
+                'headline' => 'IT Governance & Strategy Executive',
                 'contact' => [
-                    'email' => 'budi.santoso@exec.id',
-                    'phone' => '+62 811-1122-3344',
+                    'email' => 'asep.surahmat@institusi.ac.id',
+                    'phone' => '+62 812-3456-7890',
                     'location' => 'Jakarta, Indonesia',
-                    'portfolio_url' => 'portocv.id/p/budi-santoso',
+                    'portfolio_url' => '',
                 ],
-                'summary' => 'Eksekutif teknologi dengan rekam jejak 15 tahun memimpin transformasi digital, organisasi engineering 250+ talenta, dan ekspansi produk SaaS regional dengan pertumbuhan pendapatan tahunan 3×.',
+                'summary' => 'Penasihat senior tata kelola TI dan transformasi digital yang mendampingi jajaran direksi dalam menyelaraskan investasi teknologi, manajemen risiko, dan kepatuhan regulasi korporat.',
                 'experiences' => [
                     [
-                        'role' => 'Chief Technology Officer',
-                        'organization' => 'PT Nusantara Pay Digital',
+                        'role' => 'Principal Advisor',
+                        'organization' => 'Mandiri Konsultan TI',
                         'period' => '2021 – Sekarang',
-                        'location' => 'Jakarta',
+                        'location' => null,
                         'highlights' => [
-                            'Menetapkan roadmap teknologi enterprise yang menurunkan biaya infrastruktur cloud sebesar 28% per tahun.',
-                            'Mengakuisisi dan mengintegrasikan 2 platform pembayaran B2B dengan total volume transaksi Rp18T/tahun.',
+                            'Mengarahkan asesmen kematangan COBIT 2019 & ISO 27001 pada 14 korporasi energi, manufaktur, dan keuangan.',
+                            'Mempercepat kesiapan audit kepatuhan TI sebesar 40% melalui standar dokumentasi risiko terpadu.',
                         ],
                     ],
                     [
-                        'role' => 'VP of Engineering',
-                        'organization' => 'KaryaCloud Asia',
-                        'period' => '2017 – 2021',
-                        'location' => 'Jakarta',
+                        'role' => 'Board & Executive Trainer',
+                        'organization' => 'Samora Group & Pertamina RU Dumai',
+                        'period' => '2024 – 2026',
+                        'location' => null,
                         'highlights' => [
-                            'Menskala tim engineering dari 45 menjadi 180 engineer dengan struktur squad lintas fungsi.',
+                            'Memfasilitasi forum manajemen risiko siber dan tata kelola operasional TI bagi level VP dan Manajer Senior.',
                         ],
                     ],
                 ],
                 'educations' => [
                     [
-                        'degree' => 'Master of Business Administration (M.B.A.)',
-                        'institution' => 'SBM Institut Teknologi Bandung',
-                        'period' => '2014 – 2016',
+                        'degree' => 'Magister Ilmu Komputer (M.Kom.)',
+                        'institution' => 'Universitas Indonesia',
+                        'period' => '2015',
+                        'note' => null,
+                    ],
+                    [
+                        'degree' => 'Sarjana Teknik Informatika (Ir.)',
+                        'institution' => 'Institut Teknologi Bandung',
+                        'period' => '2011',
                         'note' => null,
                     ],
                 ],
                 'certifications' => [
                     [
-                        'name' => 'TOGAF 9.2 Certified Enterprise Architect',
+                        'name' => 'COBIT 2019 Foundation',
                         'year' => null,
                     ],
                     [
-                        'name' => 'Executive Leadership — INSEAD',
+                        'name' => 'ISO/IEC 27001 Lead Auditor',
+                        'year' => null,
+                    ],
+                    [
+                        'name' => 'ITIL v4 Foundation',
                         'year' => null,
                     ],
                 ],
                 'technical_skills' => [
-                    'Technology Strategy',
-                    'Enterprise Architecture',
-                    'M&A Tech Due Diligence',
-                    'Cloud Governance',
-                    'Engineering Leadership',
+                    'Enterprise IT Governance',
+                    'Cyber & Risk Advisory',
+                    'Digital Transformation',
+                    'Board & C-Level Coaching',
+                    'Enterprise AI Strategy',
                 ],
-                'trainings_speaking' => [
-                    'Panelis: Indonesia FinTech CTO Forum — Scaling Resilient Platforms (2025)',
-                    'Mentor Eksekutif: Program Akselerasi Startup Digital Kominfo (2024)',
-                ],
+                'trainings_speaking' => [],
             ],
             'minimalist' => [
-                'full_name' => 'Siti Rahmawati, S.Kom',
-                'initials' => 'SR',
+                'full_name' => 'Ir. Asep Surahmat, M.Kom.',
+                'initials' => 'AS',
                 'avatar_url' => null,
-                'headline' => 'Full-Stack Product Engineer & UI Systems Designer',
+                'headline' => 'Consultant · Lecturer · Professional IT Trainer',
                 'contact' => [
-                    'email' => 'siti.rahmawati@studio.id',
-                    'phone' => '+62 856-7788-9900',
-                    'location' => 'Bandung, Indonesia',
-                    'portfolio_url' => 'portocv.id/p/siti-rahmawati',
+                    'email' => 'asep.surahmat@institusi.ac.id',
+                    'phone' => '',
+                    'location' => 'Jakarta, Indonesia',
+                    'portfolio_url' => 'portocv.id/cv/asep-surahmat',
                 ],
-                'summary' => 'Product Engineer yang berfokus pada pengembangan aplikasi web modern menggunakan Laravel, TypeScript, dan Tailwind CSS dengan perhatian tinggi pada aksesibilitas, performa, dan kejelasan desain.',
+                'summary' => 'Profesional TI multidisiplin yang menggabungkan pengalaman akademik, konsultasi tata kelola TI, dan pelatihan korporat untuk membantu organisasi mencapai kematangan digital secara terukur.',
                 'experiences' => [
                     [
-                        'role' => 'Senior Full-Stack Engineer',
-                        'organization' => 'RuangKarya Digital',
-                        'period' => '2022 – Sekarang',
-                        'location' => 'Bandung',
+                        'role' => 'Principal IT Governance Consultant',
+                        'organization' => 'Mandiri Konsultan TI',
+                        'period' => '2021 - Sekarang',
+                        'location' => null,
                         'highlights' => [
-                            'Merancang arsitektur design system dan portal builder CV berbasis Laravel & Tailwind untuk 120.000 pengguna.',
-                            'Memangkas waktu muat halaman dashboard sebesar 48% melalui optimasi query dan asset bundling.',
+                            'Asesmen tata kelola TI (COBIT 2019), audit keamanan informasi (ISO 27001), dan penyusunan roadmap transformasi digital.',
                         ],
                     ],
                     [
-                        'role' => 'Frontend & UI Engineer',
-                        'organization' => 'KopiKode Studio',
-                        'period' => '2020 – 2022',
-                        'location' => 'Bandung',
+                        'role' => 'Dosen & Peneliti',
+                        'organization' => 'Fakultas Ilmu Komputer',
+                        'period' => '2016 - Sekarang',
+                        'location' => null,
                         'highlights' => [
-                            'Mengembangkan antarmuka responsif dan komponen aksesibel WCAG AA untuk 14 proyek klien SaaS.',
+                            'Pengajaran dan penelitian di bidang Tata Kelola TI, Kecerdasan Buatan Terapan, dan Manajemen Proyek Perangkat Lunak.',
                         ],
                     ],
                 ],
                 'educations' => [
                     [
-                        'degree' => 'S1 Ilmu Komputer',
-                        'institution' => 'Universitas Pendidikan Indonesia',
-                        'period' => '2016 – 2020',
-                        'note' => 'IPK 3.88/4.00',
+                        'degree' => 'M.Kom',
+                        'institution' => 'Universitas Indonesia',
+                        'period' => '2015',
+                        'note' => null,
+                        'display' => 'M.Kom, Universitas Indonesia (2015)',
+                    ],
+                    [
+                        'degree' => 'Ir. Teknik Informatika',
+                        'institution' => 'ITB',
+                        'period' => '2011',
+                        'note' => null,
+                        'display' => 'Ir. Teknik Informatika ITB (2011)',
                     ],
                 ],
                 'certifications' => [
                     [
-                        'name' => 'Laravel Certified Developer',
-                        'year' => '2024',
+                        'name' => 'COBIT 2019 Foundation',
+                        'year' => null,
                     ],
                     [
-                        'name' => 'Google UX Design Professional Certificate',
-                        'year' => '2023',
+                        'name' => 'ISO/IEC 27001 Lead Auditor',
+                        'year' => null,
+                    ],
+                    [
+                        'name' => 'ITIL v4 Foundation',
+                        'year' => null,
                     ],
                 ],
-                'technical_skills' => [
-                    'Laravel',
-                    'PHP 8',
-                    'Tailwind CSS',
-                    'TypeScript',
-                    'Vue.js',
-                    'PostgreSQL',
-                    'Design Systems',
-                ],
+                'technical_skills' => [],
                 'trainings_speaking' => [
-                    'Pembicara: Laravel Indonesia Meetup — Clean Printable UI dengan Tailwind CSS (2025)',
+                    'IT Governance Workshop — Samora Group (Lead Trainer, 2026)',
+                    'Risk Sharing Forum — Pertamina RU Dumai (Keynote Speaker, 2026)',
+                    'Leveraging AI in Disaster Management — International Journal of Applied AI (2026)',
                 ],
             ],
             default => [

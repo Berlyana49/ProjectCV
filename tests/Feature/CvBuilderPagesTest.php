@@ -1,0 +1,170 @@
+<?php
+
+namespace Tests\Feature;
+
+use Tests\TestCase;
+
+class CvBuilderPagesTest extends TestCase
+{
+    public function test_my_cvs_page_renders_stats_flow_and_table(): void
+    {
+        $response = $this->get('/cv/my-cvs');
+
+        $response->assertOk()
+            ->assertViewIs('cv.my-cvs')
+            ->assertSee('My CVs & Versi Publikasi')
+            ->assertSee('Buat CV Baru')
+            ->assertSee('Total Versi CV')
+            ->assertSee('CV Published')
+            ->assertSee('Draft Aktif')
+            ->assertSee('Snapshot Tersimpan')
+            ->assertSee('Alur Status Versi CV')
+            ->assertSee('Saved Version')
+            ->assertSee('CV Akademik 2026')
+            ->assertSee('Academic')
+            ->assertSee('Published (3)')
+            ->assertSee('Arsip (1)')
+            ->assertSee('ProjectCV')
+            ->assertSee('Panel Registered User')
+            ->assertSee('Kembali ke Login')
+            ->assertSee(route('cv.builder', ['new' => 1, 'step' => 1]));
+    }
+
+    public function test_builder_page_renders_two_panel_layout(): void
+    {
+        $response = $this->get('/cv/builder');
+
+        $response->assertOk()
+            ->assertViewIs('cv.builder')
+            ->assertViewHas('activeStep', 1)
+            ->assertSee(route('cv.builder', ['new' => 1, 'step' => 1]))
+            ->assertSee('ProjectCV')
+            ->assertSee('Kembali ke Login')
+            ->assertSee('CV Professional Trainer')
+            ->assertSee('1. Create New CV')
+            ->assertSee('2. Personal Information')
+            ->assertSee('3. Select Portfolio')
+            ->assertSee('4. Manage Content')
+            ->assertSee('5. Choose Template')
+            ->assertSee('6. Live Preview')
+            ->assertSee('7. Save & Export')
+            ->assertSee('Simpan Snapshot')
+            ->assertSee('Publish CV')
+            ->assertDontSee('CV Structure')
+            ->assertSee('Live Preview')
+            ->assertSee('Export PDF')
+            ->assertSee('Konten')
+            ->assertSee('Preview');
+    }
+
+    public function test_builder_falls_back_to_default_cv_and_template_for_invalid_query(): void
+    {
+        $this->get('/cv/builder?cv=999&template=tidak-ada')
+            ->assertOk()
+            ->assertSee('CV Professional Trainer');
+    }
+
+    public function test_builder_accepts_cv_and_template_query(): void
+    {
+        $this->get('/cv/builder?cv=3&template=modern')
+            ->assertOk()
+            ->assertSee('CV Technopreneur');
+    }
+
+    public function test_builder_new_cv_mode_starts_at_step_one_with_empty_personal_data(): void
+    {
+        $this->get('/cv/builder?new=1&step=5&template=t2')
+            ->assertOk()
+            ->assertViewIs('cv.builder')
+            ->assertViewHas('activeStep', 1)
+            ->assertViewHas('cvMeta', fn (array $meta): bool => $meta['is_new'] === true && $meta['title'] === '')
+            ->assertViewHas('builder', function (array $builder): bool {
+                $personal = $builder['personal'] ?? [];
+
+                return $builder['template'] === 'corporate'
+                    && ($personal['full_name'] ?? null) === ''
+                    && ($personal['headline'] ?? null) === ''
+                    && ($personal['email'] ?? null) === ''
+                    && ($personal['phone'] ?? null) === ''
+                    && ($personal['location'] ?? null) === ''
+                    && ($personal['portfolio_url'] ?? null) === ''
+                    && ($builder['summary'] ?? null) === '';
+            })
+            ->assertSee('CV Baru (Belum Dinamai)')
+            ->assertDontSee('Ir. Asep Surahmat');
+    }
+
+    public function test_templates_gallery_displays_all_six_master_templates(): void
+    {
+        $this->get('/cv/templates')
+            ->assertOk()
+            ->assertViewIs('cv.templates')
+            ->assertSee('Galeri Template CV (6 Master A4)')
+            ->assertSee('T1 - ATS Friendly')
+            ->assertSee('T2 - Corporate')
+            ->assertSee('T3 - Modern')
+            ->assertSee('T4 - Academic')
+            ->assertSee('T5 - Executive')
+            ->assertSee('T6 - Minimalist')
+            ->assertSee(route('cv.builder', ['new' => 1, 'step' => 1, 'template' => 't2']));
+    }
+
+    public function test_dashboards_use_unified_projectcv_sidebar_without_altering_main_content(): void
+    {
+        $this->get('/dashboard/user')
+            ->assertOk()
+            ->assertSee('ProjectCV')
+            ->assertSee('Panel Registered User')
+            ->assertSee('My CVs')
+            ->assertSee('CV Templates')
+            ->assertSee('Dashboard Registered User')
+            ->assertSee('Kelola Proyek');
+
+        $this->get('/dashboard/super-admin')
+            ->assertOk()
+            ->assertSee('ProjectCV')
+            ->assertSee('Panel Super Admin')
+            ->assertSee('Master Portfolio')
+            ->assertSee('My CVs')
+            ->assertSee('CV Builder')
+            ->assertSee('CV Templates')
+            ->assertSee('Manajemen Sistem')
+            ->assertSee('Dashboard Super Administrator')
+            ->assertSee('Pengaturan Inti');
+    }
+
+    public function test_full_preview_route_with_preview_key_renders_synced_view(): void
+    {
+        $this->get('/cv/preview/corporate?cv=new&previewKey=cv_builder_active_draft')
+            ->assertOk()
+            ->assertViewIs('cv.full-preview')
+            ->assertSee('Kembali ke CV Builder')
+            ->assertSee('cv_builder_active_draft')
+            ->assertSee(route('cv.builder', ['resume' => 1, 'template' => 'corporate']))
+            ->assertDontSee('Ir. Asep Surahmat');
+    }
+
+    public function test_builder_resume_mode_does_not_inject_dummy_user_data(): void
+    {
+        $this->get('/cv/builder?resume=1&template=corporate')
+            ->assertOk()
+            ->assertViewIs('cv.builder')
+            ->assertViewHas('cvMeta', fn (array $meta): bool => $meta['is_resume'] === true && $meta['is_new'] === false && $meta['title'] === '')
+            ->assertSee('cv_builder_active_draft')
+            ->assertDontSee('Ir. Asep Surahmat');
+    }
+
+    public function test_cv_public_route_is_not_shadowed_by_new_routes(): void
+    {
+        $this->get('/cv/contoh-cv')->assertOk();
+    }
+
+    public function test_root_redirects_to_login_and_dashboard_redirects_to_main_dashboard(): void
+    {
+        $this->get('/')
+            ->assertRedirect(route('login'));
+
+        $this->get('/dashboard')
+            ->assertRedirect(route('dashboard.user'));
+    }
+}
