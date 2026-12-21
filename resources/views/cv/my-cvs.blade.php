@@ -1,6 +1,7 @@
 @extends('layouts.cv-app')
 
 @section('title', 'My CVs & Versi Publikasi — PortoCV')
+@section('body_class', 'min-h-dvh bg-[#F4F6FA] text-[#0F172A] antialiased')
 
 @section('body')
     @php
@@ -20,12 +21,13 @@
     @endphp
 
     <div class="min-h-dvh lg:flex">
-        {{-- Sidebar Utama ProjectCV --}}
+        {{-- Sidebar Utama PortoCV --}}
         <div class="hidden lg:flex lg:shrink-0">
             <div class="sticky top-0 h-dvh">
                 @include('cv.partials.projectcv-sidebar', [
                     'activeMenu' => 'my-cvs',
-                    'panelSubtitle' => 'Panel Registered User',
+                    'footerName' => $currentUser['name'],
+                    'footerSubtitle' => $currentUser['role_label'],
                 ])
             </div>
         </div>
@@ -33,40 +35,45 @@
         {{-- Sidebar Mobile (drawer) --}}
         <div id="mobile-sidebar" class="fixed inset-0 z-40 hidden lg:hidden">
             <div class="absolute inset-0 bg-slate-900/50" data-close-sidebar></div>
-            <div class="relative h-full w-64 shadow-xl">
+            <div class="relative h-full w-60 shadow-xl">
                 @include('cv.partials.projectcv-sidebar', [
                     'activeMenu' => 'my-cvs',
-                    'panelSubtitle' => 'Panel Registered User',
+                    'footerName' => $currentUser['name'],
+                    'footerSubtitle' => $currentUser['role_label'],
                 ])
             </div>
         </div>
 
         <div class="flex min-w-0 flex-1 flex-col">
             {{-- Topbar --}}
-            <header class="sticky top-0 z-30 flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
-                <button type="button"
-                        id="open-sidebar"
-                        class="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 text-slate-600 lg:hidden"
-                        aria-label="Buka menu navigasi">
-                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
-                    </svg>
-                </button>
+            <header class="sticky top-0 z-30 border-b border-[#E5EBF2] bg-white px-4 py-3 sm:px-8">
+                <div class="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-3">
+                    <div class="flex min-w-0 flex-1 items-center gap-3">
+                        <button type="button"
+                                id="open-sidebar"
+                                class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] text-slate-600 lg:hidden cursor-pointer"
+                                aria-label="Buka menu navigasi">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+                            </svg>
+                        </button>
 
-                <label class="relative w-full max-w-sm">
-                    <span class="sr-only">Cari CV</span>
-                    <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
-                    </svg>
-                    <input type="search"
-                           id="cv-search"
-                           placeholder="Cari nama CV, template, atau tautan publik..."
-                           class="h-10 w-full rounded-md border border-slate-200 bg-slate-50 pl-9 pr-3 text-[13px] text-slate-700 placeholder:text-slate-400 focus:border-[#3A6BB3] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3A6BB3]/20">
-                </label>
+                        <label class="relative w-full sm:max-w-[360px]">
+                            <span class="sr-only">Cari CV</span>
+                            <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" fill="none" viewBox="0 0 24 24" stroke-width="1.9" stroke="currentColor" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+                            </svg>
+                            <input type="search"
+                                   id="cv-search"
+                                   placeholder="Cari portofolio, CV, atau dokumen..."
+                                   class="w-full rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] pl-9 pr-3 py-2 text-[12px] text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#2B77C5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2B77C5]/20">
+                        </label>
+                    </div>
 
-                <div class="ml-auto flex items-center gap-3">
-                    <span class="hidden sm:inline-flex rounded bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-700">{{ $currentUser['role_label'] }}</span>
-                    <span class="hidden md:inline text-[13px] font-medium text-slate-700">{{ $currentUser['name'] }}</span>
+                    <div class="ml-auto flex items-center gap-3">
+                        <span class="hidden sm:inline-flex rounded-md bg-[#EBF2FA] px-2.5 py-1 text-[11px] font-semibold text-[#1E3A5F]">{{ $currentUser['role_label'] }}</span>
+                        <span class="hidden md:inline text-[12px] font-semibold text-[#132C46]">{{ $currentUser['name'] }}</span>
+                    </div>
                 </div>
             </header>
 

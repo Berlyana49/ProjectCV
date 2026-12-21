@@ -16,7 +16,6 @@ class CvBuilderController extends Controller
      */
     public function myCvs(Request $request): View
     {
-        $user = $request->user();
         $cvs = $this->dummyMyCvs();
 
         $publishedCount = count(array_filter($cvs, static fn (array $item): bool => $item['status'] === 'published'));
@@ -24,10 +23,7 @@ class CvBuilderController extends Controller
         $archivedCount = count(array_filter($cvs, static fn (array $item): bool => $item['status'] === 'archived'));
 
         return view('cv.my-cvs', [
-            'currentUser' => [
-                'name' => $user?->name ?? 'Ir. Asep Surahmat, M.Kom.',
-                'role_label' => 'Registered User',
-            ],
+            'currentUser' => $this->currentWorkspaceUser($request),
             'stats' => [
                 'total_versions' => count($cvs),
                 'published_count' => $publishedCount,
@@ -91,6 +87,7 @@ class CvBuilderController extends Controller
         }
 
         return view('cv.builder', [
+            'currentUser' => $this->currentWorkspaceUser($request),
             'cvMeta' => [
                 'id' => $selectedCv['id'] ?? null,
                 'title' => $selectedCv['title'] ?? '',
@@ -120,7 +117,7 @@ class CvBuilderController extends Controller
     /**
      * Display the CV Templates gallery showing all 6 master templates with live A4 thumbnails.
      */
-    public function templates(): View
+    public function templates(Request $request): View
     {
         $descriptions = [
             'ats-friendly' => [
@@ -180,8 +177,22 @@ class CvBuilderController extends Controller
         }
 
         return view('cv.templates', [
+            'currentUser' => $this->currentWorkspaceUser($request),
             'templates' => $templates,
         ]);
+    }
+
+    /**
+     * Resolve current workspace user display metadata without dummy CV author leakage.
+     *
+     * @return array{name: string, role_label: string}
+     */
+    private function currentWorkspaceUser(Request $request): array
+    {
+        return [
+            'name' => $request->user()?->name ?: 'Admin User',
+            'role_label' => 'Registered User',
+        ];
     }
 
     /**

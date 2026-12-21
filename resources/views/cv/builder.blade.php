@@ -66,39 +66,64 @@
     @endphp
 
     <div class="builder-print-shell flex h-dvh w-screen overflow-hidden bg-slate-100">
-        {{-- ===== Sidebar Utama Aplikasi ProjectCV (Identik dengan Dashboard Super Admin) ===== --}}
+        {{-- ===== Sidebar Utama Aplikasi PortoCV ===== --}}
         <div class="builder-no-print hidden h-full shrink-0 lg:flex">
             @include('cv.partials.projectcv-sidebar', [
                 'activeMenu' => 'cv-builder',
-                'panelSubtitle' => 'Panel Registered User',
+                'footerName' => $currentUser['name'],
+                'footerSubtitle' => $currentUser['role_label'],
             ])
         </div>
 
         {{-- Drawer Sidebar Mobile (< lg) --}}
         <div id="mobile-app-sidebar" class="builder-no-print fixed inset-0 z-50 hidden lg:hidden">
             <div class="absolute inset-0 bg-slate-900/50" data-close-app-sidebar></div>
-            <div class="relative h-full w-64 shadow-xl">
+            <div class="relative h-full w-60 shadow-xl">
                 @include('cv.partials.projectcv-sidebar', [
                     'activeMenu' => 'cv-builder',
-                    'panelSubtitle' => 'Panel Registered User',
+                    'footerName' => $currentUser['name'],
+                    'footerSubtitle' => $currentUser['role_label'],
                 ])
             </div>
         </div>
 
         {{-- ===== Area Kerja CV Builder Full-Height di Kanan Sidebar Utama ===== --}}
         <div class="builder-print-workspace flex flex-1 min-w-0 h-dvh flex-col overflow-hidden bg-white">
-            {{-- ===== Topbar Full-Width dengan Stepper 7 Langkah ===== --}}
-            <header class="builder-no-print shrink-0 border-b border-slate-200 bg-white">
-                <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-                    <div class="flex min-w-0 items-center gap-2.5">
+            {{-- ===== Topbar PortoCV + Bar Aksi Builder + Stepper 7 Langkah ===== --}}
+            <header class="builder-no-print shrink-0 border-b border-[#E5EBF2] bg-white">
+                {{-- Baris 1: Topbar PortoCV (selaras dengan /dashboard/user) --}}
+                <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+                    <div class="flex min-w-0 flex-1 items-center gap-3">
                         <button type="button"
                                 id="open-app-sidebar"
-                                class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 lg:hidden cursor-pointer"
-                                aria-label="Buka menu navigasi ProjectCV">
+                                class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] text-slate-600 hover:bg-slate-50 lg:hidden cursor-pointer"
+                                aria-label="Buka menu navigasi PortoCV">
                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
                             </svg>
                         </button>
+                        <form method="GET" action="{{ route('dashboard.user') }}" class="relative w-full sm:max-w-[360px]">
+                            <label for="builder-workspace-search" class="sr-only">Cari portofolio, CV, atau dokumen</label>
+                            <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" fill="none" viewBox="0 0 24 24" stroke-width="1.9" stroke="currentColor" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+                            </svg>
+                            <input id="builder-workspace-search"
+                                   name="q"
+                                   type="search"
+                                   placeholder="Cari portofolio, CV, atau dokumen..."
+                                   class="w-full rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] pl-9 pr-3 py-1.5 text-[12px] text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#2B77C5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2B77C5]/20">
+                        </form>
+                    </div>
+
+                    <div class="ml-auto flex shrink-0 items-center gap-3">
+                        <span class="hidden sm:inline-flex rounded-md bg-[#EBF2FA] px-2.5 py-1 text-[11px] font-semibold text-[#1E3A5F]">{{ $currentUser['role_label'] }}</span>
+                        <span class="hidden md:inline text-[12px] font-semibold text-[#132C46]">{{ $currentUser['name'] }}</span>
+                    </div>
+                </div>
+
+                {{-- Baris 2: Bar Judul & Aksi Builder --}}
+                <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5EBF2] px-4 py-2 sm:px-6">
+                    <div class="flex min-w-0 items-center gap-2.5">
                         <a href="{{ route('cv.my-cvs') }}"
                            class="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-indigo-600">
                             <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
