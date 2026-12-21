@@ -2,7 +2,7 @@
 
 @section('title', 'Data Diri — Master Portfolio | PortoCV')
 
-@section('content')
+@section('full_workspace')
     @php
         $hasSavedPhoto = filled($profile->photo_path);
         $photoUrl = $hasSavedPhoto ? route('master-portfolio.profile.photo', ['v' => optional($profile->updated_at)->timestamp]) : '';

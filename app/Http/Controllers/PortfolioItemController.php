@@ -25,6 +25,7 @@ class PortfolioItemController extends Controller
     public function index(Request $request, ?string $category = null): View
     {
         $user = PortfolioUserResolver::resolve($request);
+        $user->loadMissing('profile');
         Gate::forUser($user)->authorize('viewAny', PortofolioItem::class);
 
         $categories = MasterPortfolioCatalog::ensureSeeded();
@@ -139,6 +140,7 @@ class PortfolioItemController extends Controller
 
         return view('master-portfolio.items', [
             'user' => $user,
+            'profile' => $user->profile,
             'isLocalPreviewUser' => $request->user() === null,
             'sidebarCategories' => MasterPortfolioCatalog::sidebarDataFor($user),
             'activeSubmoduleSlug' => $activeSlug,

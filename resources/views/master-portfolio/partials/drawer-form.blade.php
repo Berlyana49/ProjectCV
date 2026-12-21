@@ -22,10 +22,14 @@
     $extraFields = $definition['extra_fields'] ?? [];
 @endphp
 
+<div id="drawer-backdrop"
+     class="{{ $drawerOpen ? 'block' : 'hidden' }} fixed inset-0 z-40 bg-[#0F172A]/40 transition-opacity"
+     aria-hidden="true"></div>
+
 <aside id="dynamic-drawer"
        aria-label="Drawer Form Dinamis"
-       class="{{ $drawerOpen ? 'block' : 'hidden xl:block' }} w-full xl:w-[370px] 2xl:w-[400px] shrink-0 border-t xl:border-t-0 xl:border-l border-[#E2E8F0] bg-white">
-    <div class="xl:sticky xl:top-0 xl:max-h-dvh xl:overflow-y-auto p-5">
+       class="{{ $drawerOpen ? 'block' : 'hidden' }} fixed inset-y-0 right-0 z-50 w-full max-w-[440px] border-l border-[#E2E8F0] bg-white shadow-2xl overflow-y-auto">
+    <div class="p-5">
         {{-- Drawer Header --}}
         <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
             <div class="min-w-0">
@@ -46,7 +50,7 @@
                 <button type="button"
                         id="close-mobile-drawer-btn"
                         aria-label="Tutup Drawer Form Dinamis"
-                        class="xl:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#CBD5E1] text-[#475569] hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer">
+                        class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#CBD5E1] text-[#475569] hover:bg-slate-50 hover:text-[#132C46] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B77C5] cursor-pointer">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
                     </svg>
