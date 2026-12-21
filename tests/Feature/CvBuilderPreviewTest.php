@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class CvBuilderPreviewTest extends TestCase
@@ -82,26 +81,61 @@ class CvBuilderPreviewTest extends TestCase
             ->assertDontSee('\n');
     }
 
-    #[DataProvider('additionalTemplateProvider')]
-    public function test_additional_template_slugs_render_successfully(string $slug, string $expectedName): void
+    public function test_academic_preview_renders_dummy_cv_data(): void
     {
-        $response = $this->get("/cv/preview/{$slug}");
+        $response = $this->get('/cv/preview/academic');
 
         $response->assertOk()
-            ->assertSee($expectedName)
+            ->assertViewIs('cv.templates.academic')
+            ->assertSee('Ir. Asep Surahmat, M.Kom.')
+            ->assertSee('Lecturer & Researcher · Fakultas Ilmu Komputer')
+            ->assertSee('ORCID: 0000-0002-1842-9104')
+            ->assertSee('SINTA ID: 6124890')
+            ->assertSee('Pendidikan Akademik')
+            ->assertSee('Pengalaman Mengajar')
+            ->assertSee('Publikasi Ilmiah Terpilih')
+            ->assertSee('Leveraging AI in Disaster Management: A Decision Support Framework')
+            ->assertSee('Penelitian & Hibah')
+            ->assertSee('HKI & Pengabdian Masyarakat')
+            ->assertSee('EC0020261420')
             ->assertDontSee('\n');
     }
 
-    /**
-     * @return array<string, array{0: string, 1: string}>
-     */
-    public static function additionalTemplateProvider(): array
+    public function test_executive_preview_renders_dummy_cv_data(): void
     {
-        return [
-            'academic' => ['academic', 'Prof. Dr. Hendra Wijaya, M.Sc.'],
-            'executive' => ['executive', 'Budi Santoso, M.B.A.'],
-            'minimalist' => ['minimalist', 'Siti Rahmawati, S.Kom'],
-        ];
+        $response = $this->get('/cv/preview/executive');
+
+        $response->assertOk()
+            ->assertViewIs('cv.templates.executive')
+            ->assertSee('AS')
+            ->assertSee('Ir. Asep Surahmat, M.Kom.')
+            ->assertSee('IT Governance & Strategy Executive')
+            ->assertSee('Kontak Eksekutif')
+            ->assertSee('Keahlian Strategis')
+            ->assertSee('Kredensial')
+            ->assertSee('Ringkasan Eksekutif')
+            ->assertSee('Pengalaman Kepemimpinan')
+            ->assertSee('Mandiri Konsultan TI')
+            ->assertSee('Pendidikan')
+            ->assertDontSee('\n');
+    }
+
+    public function test_minimalist_preview_renders_dummy_cv_data(): void
+    {
+        $response = $this->get('/cv/preview/minimalist');
+
+        $response->assertOk()
+            ->assertViewIs('cv.templates.minimalist')
+            ->assertSee('Ir. Asep Surahmat, M.Kom.')
+            ->assertSee('Consultant · Lecturer · Professional IT Trainer')
+            ->assertSee('portocv.id/cv/asep-surahmat')
+            ->assertSee('Tentang')
+            ->assertSee('Pengalaman Utama')
+            ->assertSee('Principal IT Governance Consultant')
+            ->assertSee('Pelatihan & Publikasi Terpilih')
+            ->assertSee('Pendidikan & Sertifikasi')
+            ->assertSee('COBIT 2019 Foundation')
+            ->assertDontSee('\n');
     }
 
     public function test_unknown_template_returns_not_found(): void
