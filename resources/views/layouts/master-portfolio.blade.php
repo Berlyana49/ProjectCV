@@ -74,10 +74,10 @@
             ['label' => 'My CVs', 'active' => false],
             ['label' => 'CV Builder', 'active' => false],
             ['label' => 'CV Templates (6 A4)', 'active' => false],
-            ['label' => 'Document Library', 'active' => false],
-            ['label' => 'Published CVs', 'active' => false],
-            ['label' => 'Activity History', 'active' => false],
-            ['label' => 'Settings', 'active' => false],
+            ['label' => 'Document Library', 'active' => false, 'href' => route('document-library.index')],
+            ['label' => 'Published CVs', 'active' => false, 'href' => route('cv.public', ['slug' => 'asep-surahmat-trainer'])],
+            ['label' => 'Activity History', 'active' => false, 'href' => route('activity-history.index')],
+            ['label' => 'Settings', 'active' => false, 'href' => route('settings.index')],
         ];
     @endphp
 
@@ -137,6 +137,11 @@
                             <a href="{{ route('master-portfolio.index') }}"
                                aria-current="page"
                                class="flex min-h-10 items-center rounded-lg bg-white/12 px-3 py-2 text-xs font-semibold text-white ring-1 ring-white/12 transition hover:bg-white/16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]">
+                                {{ $nav['label'] }}
+                            </a>
+                        @elseif (! empty($nav['href']))
+                            <a href="{{ $nav['href'] }}"
+                               class="flex min-h-9 items-center rounded-lg px-3 py-1.5 text-xs font-medium text-slate-200/90 transition hover:bg-white/10 hover:text-white">
                                 {{ $nav['label'] }}
                             </a>
                         @else

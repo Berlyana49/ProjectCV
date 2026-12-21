@@ -1,9 +1,14 @@
 <?php
 
+use App\Http\Controllers\ActivityHistoryController;
 use App\Http\Controllers\CvBuilderController;
+use App\Http\Controllers\DocumentLibraryController;
 use App\Http\Controllers\PortfolioItemController;
 use App\Http\Controllers\PortofolioAttachmentController;
+use App\Http\Controllers\PublicCvController;
+use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\UserProfileController;
+use App\Models\User;
 use App\Support\MasterPortfolioCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -39,6 +44,30 @@ Route::prefix('master-portfolio')->name('master-portfolio.')->group(function () 
 Route::get('/login', function () {
     return view('auth.login');
 })->name('login');
+
+Route::get('/register', function () {
+    return view('auth.register');
+})->name('register');
+
+Route::post('/register', function (Request $request) {
+    $validated = $request->validate([
+        'name' => ['required', 'string', 'max:255'],
+        'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+        'password' => ['required', 'string', 'min:8', 'confirmed'],
+    ]);
+
+    $user = User::create([
+        'name' => $validated['name'],
+        'email' => $validated['email'],
+        'password' => $validated['password'],
+        'role' => 'user',
+    ]);
+
+    Auth::login($user);
+    $request->session()->regenerate();
+
+    return redirect()->route('dashboard.user');
+})->name('register.post');
 
 Route::post('/login', function (Request $request) {
     $credentials = $request->validate([
@@ -99,13 +128,39 @@ Route::get('/cv/my-cvs', [CvBuilderController::class, 'myCvs'])->name('cv.my-cvs
 Route::get('/cv/templates', [CvBuilderController::class, 'templates'])->name('cv.templates');
 Route::get('/cv/builder', [CvBuilderController::class, 'builder'])->name('cv.builder');
 
-// Halaman Public Visitor
-Route::get('/cv/{slug}', function (string $slug) {
-    return view('cv.public-visitor', ['slug' => $slug]);
-})->name('cv.public');
-
+// Halaman Public Visitor & Published CV
+Route::get('/cv/public/{slug}/pdf', [PublicCvController::class, 'downloadPdf'])
+    ->name('cv.public.pdf');
 Route::get('/cv/preview/{template}', [CvBuilderController::class, 'previewTemplate'])
     ->name('cv.preview');
+Route::get('/p/{slug}', [PublicCvController::class, 'show'])
+    ->name('cv.public.short');
+Route::get('/cv/{slug}', [PublicCvController::class, 'show'])
+    ->name('cv.public');
+
+// Document Library
+Route::get('/document-library', [DocumentLibraryController::class, 'index'])
+    ->name('document-library.index');
+Route::post('/document-library', [DocumentLibraryController::class, 'store'])
+    ->name('document-library.store');
+
+// Activity History & Audit Log
+Route::get('/activity-history', [ActivityHistoryController::class, 'index'])
+    ->name('activity-history.index');
+Route::get('/activity-history/export-csv', [ActivityHistoryController::class, 'exportCsv'])
+    ->name('activity-history.export');
+
+// Pengaturan Akun & Preferensi
+Route::get('/settings', [SettingsController::class, 'index'])
+    ->name('settings.index');
+Route::put('/settings', [SettingsController::class, 'update'])
+    ->name('settings.update');
+Route::put('/settings/password', [SettingsController::class, 'updatePassword'])
+    ->name('settings.password.update');
+Route::get('/settings/backup-export', [SettingsController::class, 'exportBackup'])
+    ->name('settings.backup.export');
+Route::post('/settings/backup-restore', [SettingsController::class, 'restoreBackup'])
+    ->name('settings.backup.restore');
 
 Route::middleware('auth')->group(function () {
     Route::get('/cv/{cv}/download-pdf', [CvBuilderController::class, 'downloadPdf'])

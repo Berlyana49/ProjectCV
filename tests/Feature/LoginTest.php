@@ -15,7 +15,7 @@ class LoginTest extends TestCase
     {
         $this->get(route('login'))
             ->assertOk()
-            ->assertSee('Masuk ke Akun');
+            ->assertSee('Masuk ke PortoCV');
     }
 
     public function test_super_admin_can_login(): void
