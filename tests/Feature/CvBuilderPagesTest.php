@@ -109,28 +109,37 @@ class CvBuilderPagesTest extends TestCase
             ->assertSee(route('cv.builder', ['new' => 1, 'step' => 1, 'template' => 't2']));
     }
 
-    public function test_dashboards_use_unified_projectcv_sidebar_without_altering_main_content(): void
+    public function test_dashboards_render_portocv_overview_and_search_filters(): void
     {
         $this->get('/dashboard/user')
             ->assertOk()
-            ->assertSee('ProjectCV')
-            ->assertSee('Panel Registered User')
-            ->assertSee('My CVs')
-            ->assertSee('CV Templates')
-            ->assertSee('Dashboard Registered User')
-            ->assertSee('Kelola Proyek');
+            ->assertSee('PortoCV')
+            ->assertSee('Portfolio Overview')
+            ->assertSee('Total Portofolio')
+            ->assertSee('Distribusi Portofolio')
+            ->assertSee('Quick Actions')
+            ->assertSee('CV Akademik 2026')
+            ->assertSee('Aktivitas Terbaru');
+
+        $this->get('/dashboard/user?q=Technopreneur')
+            ->assertOk()
+            ->assertSee('CV Technopreneur')
+            ->assertDontSee('CV Akademik 2026');
 
         $this->get('/dashboard/super-admin')
             ->assertOk()
-            ->assertSee('ProjectCV')
-            ->assertSee('Panel Super Admin')
-            ->assertSee('Master Portfolio')
-            ->assertSee('My CVs')
-            ->assertSee('CV Builder')
-            ->assertSee('CV Templates')
-            ->assertSee('Manajemen Sistem')
+            ->assertSee('PortoCV Admin')
             ->assertSee('Dashboard Super Administrator')
-            ->assertSee('Pengaturan Inti');
+            ->assertSee('Sistem Normal · Uptime 99.9%')
+            ->assertSee('Manajemen Pengguna Terbaru')
+            ->assertSee('Distribusi Template CV')
+            ->assertSee('Penyimpanan &amp; Backup Sistem', false)
+            ->assertSee('Ir. Asep Surahmat, M.Kom.');
+
+        $this->get('/dashboard/super-admin?q=Nadia')
+            ->assertOk()
+            ->assertSee('Dr. Nadia Kusuma, M.T.')
+            ->assertDontSee('Budi Santoso, M.B.A.');
     }
 
     public function test_full_preview_route_with_preview_key_renders_synced_view(): void

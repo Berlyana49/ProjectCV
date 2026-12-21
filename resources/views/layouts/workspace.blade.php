@@ -1,17 +1,23 @@
 @php
     $displayName = $displayName ?? ($profile?->formatted_name ?: ($user->name ?? 'Ir. Asep Surahmat, M.Kom.'));
     $roleLabel = $roleLabel ?? 'Registered User';
+    $brandTitle = $brandTitle ?? 'PortoCV';
+    $brandSubtitle = $brandSubtitle ?? 'Portfolio & CV System';
+    $brandHref = $brandHref ?? route('dashboard.user');
+    $footerName = $footerName ?? $displayName;
+    $footerSubtitle = $footerSubtitle ?? $roleLabel;
+    $headerStatusBadge = $headerStatusBadge ?? null;
     $activeNav = $activeNav ?? '';
     $searchAction = $searchAction ?? url()->current();
     $searchPlaceholder = $searchPlaceholder ?? 'Cari sertifikat, ijazah, surat tugas, atau HKI...';
     $searchValue = $searchValue ?? '';
 
-    $navItems = [
+    $navItems = $navItems ?? [
         ['key' => 'dashboard', 'label' => 'Dashboard', 'href' => route('dashboard.user')],
         ['key' => 'master-portfolio', 'label' => 'Master Portfolio', 'href' => route('master-portfolio.index')],
-        ['key' => 'my-cvs', 'label' => 'My CVs', 'href' => null],
-        ['key' => 'cv-builder', 'label' => 'CV Builder', 'href' => route('cv.preview', ['template' => 'ats-friendly'])],
-        ['key' => 'cv-templates', 'label' => 'CV Templates', 'href' => route('cv.preview', ['template' => 'corporate'])],
+        ['key' => 'my-cvs', 'label' => 'My CVs', 'href' => route('cv.my-cvs')],
+        ['key' => 'cv-builder', 'label' => 'CV Builder', 'href' => route('cv.builder', ['new' => 1, 'step' => 1])],
+        ['key' => 'cv-templates', 'label' => 'CV Templates', 'href' => route('cv.templates')],
         ['key' => 'document-library', 'label' => 'Document Library', 'href' => route('document-library.index')],
         ['key' => 'published-cvs', 'label' => 'Published CVs', 'href' => route('cv.public', ['slug' => 'asep-surahmat-trainer'])],
         ['key' => 'activity-history', 'label' => 'Activity History', 'href' => route('activity-history.index')],
@@ -50,8 +56,8 @@
         {{-- Mobile Top Bar --}}
         <header class="lg:hidden flex items-center justify-between bg-[#132C46] px-4 py-3 text-white">
             <div>
-                <p class="text-base font-bold tracking-tight">PortoCV</p>
-                <p class="text-[11px] text-[#9BB0C6]">Portfolio &amp; CV System</p>
+                <p class="text-base font-bold tracking-tight">{{ $brandTitle }}</p>
+                <p class="text-[11px] text-[#9BB0C6]">{{ $brandSubtitle }}</p>
             </div>
             <button type="button"
                     id="mobile-sidebar-toggle"
@@ -81,9 +87,9 @@
         {{-- Desktop Left Sidebar --}}
         <aside class="hidden lg:flex lg:w-[228px] lg:shrink-0 lg:flex-col lg:justify-between bg-[#132C46] text-white">
             <div class="px-3.5 pt-6 pb-4">
-                <a href="{{ route('dashboard.user') }}" class="block px-2.5 pb-6">
-                    <p class="text-[20px] font-bold leading-tight tracking-tight text-white">PortoCV</p>
-                    <p class="mt-0.5 text-[11px] text-[#8FA7C0]">Portfolio &amp; CV System</p>
+                <a href="{{ $brandHref }}" class="block px-2.5 pb-6">
+                    <p class="text-[20px] font-bold leading-tight tracking-tight text-white">{{ $brandTitle }}</p>
+                    <p class="mt-0.5 text-[11px] text-[#8FA7C0]">{{ $brandSubtitle }}</p>
                 </a>
 
                 <nav aria-label="Navigasi Utama PortoCV" class="space-y-1">
@@ -111,8 +117,8 @@
             </div>
 
             <div class="border-t border-white/10 px-6 py-5">
-                <p class="truncate text-[12px] font-semibold text-white">{{ $displayName }}</p>
-                <p class="mt-0.5 text-[11px] text-[#8FA7C0]">{{ $roleLabel }}</p>
+                <p class="truncate text-[12px] font-semibold text-white">{{ $footerName }}</p>
+                <p class="mt-0.5 truncate text-[11px] text-[#8FA7C0]">{{ $footerSubtitle }}</p>
             </div>
         </aside>
 
@@ -136,10 +142,16 @@
                     </form>
 
                     <div class="flex items-center gap-3 ml-auto">
-                        <span class="rounded-md bg-[#EBF2FA] px-2.5 py-1 text-[11px] font-semibold text-[#1E3A5F]">
-                            {{ $roleLabel }}
-                        </span>
-                        <span class="text-[12px] font-semibold text-[#132C46]">{{ $displayName }}</span>
+                        @if ($headerStatusBadge)
+                            <span class="inline-flex items-center rounded-md bg-[#E3F5EB] px-3 py-1.5 text-[11.5px] font-semibold text-[#15803D]">
+                                {{ $headerStatusBadge }}
+                            </span>
+                        @else
+                            <span class="rounded-md bg-[#EBF2FA] px-2.5 py-1 text-[11px] font-semibold text-[#1E3A5F]">
+                                {{ $roleLabel }}
+                            </span>
+                            <span class="text-[12px] font-semibold text-[#132C46]">{{ $displayName }}</span>
+                        @endif
                     </div>
                 </div>
             </header>

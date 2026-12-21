@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ActivityHistoryController;
 use App\Http\Controllers\CvBuilderController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentLibraryController;
 use App\Http\Controllers\PortfolioItemController;
 use App\Http\Controllers\PortofolioAttachmentController;
@@ -114,14 +115,12 @@ Route::get('/dashboard', function (Request $request) {
 })->name('dashboard');
 
 // Dashboard Super Administrator
-Route::get('/dashboard/super-admin', function () {
-    return view('dashboards.super-admin');
-})->name('dashboard.super-admin');
+Route::get('/dashboard/super-admin', [DashboardController::class, 'superAdmin'])
+    ->name('dashboard.super-admin');
 
 // Dashboard Registered User
-Route::get('/dashboard/user', function () {
-    return view('dashboards.registered-user');
-})->name('dashboard.user');
+Route::get('/dashboard/user', [DashboardController::class, 'registeredUser'])
+    ->name('dashboard.user');
 
 // CV Builder: My CVs, Templates & Builder (didaftarkan sebelum /cv/{slug} agar tidak tertangkap route publik)
 Route::get('/cv/my-cvs', [CvBuilderController::class, 'myCvs'])->name('cv.my-cvs');
