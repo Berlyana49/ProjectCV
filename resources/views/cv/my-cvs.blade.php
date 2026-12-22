@@ -13,10 +13,10 @@
         ];
 
         $statCards = [
-            ['label' => 'Total Versi CV', 'value' => $stats['total_versions'], 'caption' => 'Konfigurasi independen'],
-            ['label' => 'CV Published', 'value' => $stats['published_count'], 'caption' => 'Tautan publik aktif'],
-            ['label' => 'Draft Aktif', 'value' => $stats['draft_count'], 'caption' => 'Dapat dilanjutkan di Builder'],
-            ['label' => 'Snapshot Tersimpan', 'value' => $stats['snapshot_count'], 'caption' => 'Riwayat versi terlindungi'],
+            ['key' => 'total', 'label' => 'Total Versi CV', 'value' => $stats['total_versions'], 'caption' => 'Konfigurasi independen'],
+            ['key' => 'published', 'label' => 'CV Published', 'value' => $stats['published_count'], 'caption' => 'Tautan publik aktif'],
+            ['key' => 'draft', 'label' => 'Draft Aktif', 'value' => $stats['draft_count'], 'caption' => 'Dapat dilanjutkan di Builder'],
+            ['key' => 'snapshots', 'label' => 'Snapshot Tersimpan', 'value' => $stats['snapshot_count'], 'caption' => 'Riwayat versi terlindungi'],
         ];
     @endphp
 
@@ -96,7 +96,7 @@
                         @foreach ($statCards as $card)
                             <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
                                 <p class="text-[12px] font-medium text-slate-600">{{ $card['label'] }}</p>
-                                <p class="mt-1 text-3xl font-bold tabular-nums text-[#0F172A]">{{ $card['value'] }}</p>
+                                <p class="mt-1 text-3xl font-bold tabular-nums text-[#0F172A]" data-stat="{{ $card['key'] }}">{{ $card['value'] }}</p>
                                 <p class="mt-1 text-[11px] text-slate-500">{{ $card['caption'] }}</p>
                             </div>
                         @endforeach
@@ -127,8 +127,9 @@
                                     <button type="button"
                                             role="tab"
                                             data-filter="{{ $tab['key'] }}"
+                                            data-label="{{ $tab['label'] }}"
                                             aria-selected="{{ $loop->first ? 'true' : 'false' }}"
-                                            class="cv-filter-tab rounded-md border px-3 py-1.5 text-[12px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3A6BB3]/40 {{ $loop->first ? 'border-[#1F3350] bg-[#1F3350] text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50' }}">
+                                            class="cv-filter-tab rounded-md border px-3 py-1.5 text-[12px] font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3A6BB3]/40 {{ $loop->first ? 'border-[#1F3350] bg-[#1F3350] text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50' }}">
                                         {{ $tab['label'] }} ({{ $tab['count'] }})
                                     </button>
                                 @endforeach
@@ -147,7 +148,7 @@
                                         <th scope="col" class="px-4 py-2.5 text-[12px] font-semibold">Tindakan</th>
                                     </tr>
                                 </thead>
-                                <tbody class="divide-y divide-slate-100">
+                                <tbody id="cv-table-body" class="divide-y divide-slate-100">
                                     @foreach ($cvs as $cv)
                                         @php
                                             $searchText = strtolower(implode(' ', array_filter([$cv['title'], $cv['headline'], $cv['template_name'], $cv['public_url'], $cv['version']])));
@@ -188,20 +189,7 @@
                                             <td class="px-4 py-3 text-[12px] font-semibold text-[#3A6BB3]">
                                                 <a href="{{ $editUrl }}" class="hover:underline">Edit</a>
                                                 <span class="text-slate-400" aria-hidden="true">·</span>
-                                                @if ($cv['needs_sync'])
-                                                    <button type="button" class="hover:underline cursor-pointer" data-toast="Sinkronisasi {{ $cv['sync_count'] }} record master ke {{ $cv['title'] }} (dummy).">Sinkron</button>
-                                                @else
-                                                    <button type="button" class="hover:underline cursor-pointer" data-toast="{{ $cv['title'] }} diduplikasi sebagai versi baru (dummy).">Duplikat</button>
-                                                @endif
-                                                <span class="text-slate-400" aria-hidden="true">·</span>
-                                                @if ($cv['status'] === 'draft')
-                                                    <button type="button" class="hover:underline cursor-pointer" data-toast="{{ $cv['title'] }} siap dipublikasikan (dummy).">Publish</button>
-                                                @else
-                                                    <a href="{{ route('cv.preview', ['template' => $cv['template_slug']]) }}"
-                                                       target="_blank"
-                                                       rel="noopener noreferrer"
-                                                       class="hover:underline">PDF</a>
-                                                @endif
+                                                <a href="{{ route('cv.preview', ['template' => $cv['template_slug']]) }}" target="_blank" rel="noopener noreferrer" class="hover:underline">PDF</a>
                                             </td>
                                         </tr>
                                     @endforeach
@@ -216,58 +204,533 @@
             </main>
         </div>
     </div>
+
+    {{-- Modal: Rename CV --}}
+    <div id="modal-rename-cv" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-rename-title">
+        <div class="absolute inset-0 bg-slate-900/50" data-close-modal="modal-rename-cv"></div>
+        <div class="relative w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
+            <h2 id="modal-rename-title" class="text-base font-bold text-[#0F172A]">Ubah Nama CV</h2>
+            <p class="mt-1 text-xs text-slate-500">Perubahan nama tidak mengubah ID unik maupun riwayat snapshot versi CV ini.</p>
+            <form id="form-rename-cv" class="mt-4 space-y-4">
+                <div>
+                    <label for="rename-cv-input" class="block text-xs font-semibold text-slate-700">Nama CV Baru</label>
+                    <input type="text"
+                           id="rename-cv-input"
+                           required
+                           maxlength="120"
+                           class="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
+                </div>
+                <div class="flex items-center justify-end gap-2">
+                    <button type="button" data-close-modal="modal-rename-cv"
+                            class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                        Batal
+                    </button>
+                    <button type="submit"
+                            class="rounded-lg bg-[#2B77C5] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2264A8] cursor-pointer">
+                        Simpan Nama
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- Modal: Riwayat Versi (Snapshot) --}}
+    <div id="modal-snapshots-cv" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-snapshots-title">
+        <div class="absolute inset-0 bg-slate-900/50" data-close-modal="modal-snapshots-cv"></div>
+        <div class="relative w-full max-w-xl rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <h2 id="modal-snapshots-title" class="text-base font-bold text-[#0F172A]">Riwayat Versi (Snapshot)</h2>
+                    <p id="modal-snapshots-subtitle" class="mt-0.5 text-xs text-slate-500"></p>
+                </div>
+                <button type="button" data-close-modal="modal-snapshots-cv"
+                        aria-label="Tutup modal riwayat"
+                        class="rounded-md px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 cursor-pointer">
+                    Tutup
+                </button>
+            </div>
+            <div id="modal-snapshots-list" class="mt-4 overflow-y-auto space-y-2" style="max-height: 70vh;"></div>
+        </div>
+    </div>
+
+    {{-- Modal: Konfirmasi Hapus CV --}}
+    <div id="modal-delete-cv" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-delete-title">
+        <div class="absolute inset-0 bg-slate-900/50" data-close-modal="modal-delete-cv"></div>
+        <div class="relative w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
+            <h2 id="modal-delete-title" class="text-base font-bold text-[#0F172A]">Hapus CV Permanen?</h2>
+            <p class="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs leading-relaxed text-red-700">
+                CV <strong id="modal-delete-name" class="font-semibold"></strong> beserta seluruh data draft dan riwayat snapshot-nya akan <strong>dihapus permanen</strong> dari browser ini. Tindakan ini tidak dapat dibatalkan.
+            </p>
+            <div class="mt-4 flex items-center justify-end gap-2">
+                <button type="button" data-close-modal="modal-delete-cv"
+                        class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                    Batal
+                </button>
+                <button type="button" id="confirm-delete-cv-btn"
+                        class="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 cursor-pointer">
+                    Hapus Permanen
+                </button>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @push('scripts')
+    @include('cv.partials.cv-storage-script')
+    <script>
+        window.__MY_CVS_INIT__ = {{ \Illuminate\Support\Js::from([
+            'dummyCvs' => $cvs,
+            'defaultBuilderSkeleton' => $defaultBuilderSkeleton,
+            'builderBaseUrl' => url('/cv/builder'),
+            'previewBaseUrl' => url('/cv/preview'),
+            'publicBaseUrl' => url('/cv'),
+            'baselineSnapshots' => (int) $stats['snapshot_count'],
+        ]) }};
+    </script>
     <script>
         (function () {
+            const init = window.__MY_CVS_INIT__;
+            const store = window.CvStorage;
+            const tbody = document.getElementById('cv-table-body');
             const tabs = Array.from(document.querySelectorAll('.cv-filter-tab'));
-            const rows = Array.from(document.querySelectorAll('.cv-row'));
-            const emptyRow = document.getElementById('cv-empty-row');
             const searchInput = document.getElementById('cv-search');
             const activeClasses = ['border-[#1F3350]', 'bg-[#1F3350]', 'text-white'];
             const idleClasses = ['border-slate-200', 'bg-white', 'text-slate-700', 'hover:bg-slate-50'];
+
             let activeFilter = 'all';
+            let activeRenameTarget = null;
+            let activeDeleteTarget = null;
+            let activeSnapshotTarget = null;
 
-            function applyFilters() {
-                const query = (searchInput?.value || '').trim().toLowerCase();
-                let visibleCount = 0;
+            const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;',
+            }[c]));
 
-                rows.forEach(function (row) {
-                    const matchesStatus = activeFilter === 'all' || row.dataset.status === activeFilter;
-                    const matchesSearch = query === '' || row.dataset.search.includes(query);
-                    const isVisible = matchesStatus && matchesSearch;
-                    row.classList.toggle('hidden', !isVisible);
-                    if (isVisible) visibleCount++;
-                });
+            function buildDummyItems() {
+                const hidden = new Set(store.readHiddenDummies());
+                const overrides = store.readDummyOverrides();
 
-                emptyRow.classList.toggle('hidden', visibleCount > 0);
+                return (init.dummyCvs || [])
+                    .filter((cv) => !hidden.has(String(cv.id)))
+                    .map((cv) => {
+                        const ov = overrides[String(cv.id)] || {};
+                        const status = store.normalizeStatus(ov.status || cv.status);
+                        const title = ov.title || cv.title;
+                        const slug = cv.public_slug || store.slugify(title);
+                        const dummyDraft = store.clone(init.defaultBuilderSkeleton || {});
+                        dummyDraft.template = cv.template_slug || 'corporate';
+                        dummyDraft.meta = {
+                            id: null,
+                            title,
+                            purpose: cv.headline || '',
+                            language: 'Indonesia',
+                            publicSlug: slug,
+                            slugManual: true,
+                            version: ov.version || cv.version || 'v1.0',
+                            status,
+                            statusLabel: status,
+                            isNew: false,
+                        };
+                        dummyDraft.personal = {
+                            ...(dummyDraft.personal || {}),
+                            headline: cv.headline || dummyDraft.personal?.headline || '',
+                        };
+
+                        return {
+                            id: String(cv.id),
+                            is_dummy: true,
+                            title,
+                            headline: cv.headline,
+                            template: cv.template_slug || 'corporate',
+                            slug,
+                            public_url: cv.public_url || `portocv.id/cv/${slug}`,
+                            status,
+                            version: ov.version || cv.version || 'v1.0',
+                            needs_sync: Boolean(cv.needs_sync),
+                            sync_count: Number(cv.sync_count || 0),
+                            updated_at: ov.updated_at || null,
+                            published_at: status === 'Published' ? (ov.published_at || null) : null,
+                            draft_data: dummyDraft,
+                            published_data: null,
+                            snapshots: [],
+                        };
+                    });
             }
 
-            tabs.forEach(function (tab) {
+            function getAllItems() {
+                const saved = store.readList().map((item) => ({
+                    ...item,
+                    is_dummy: false,
+                    public_url: `portocv.id/cv/${item.slug || store.slugify(item.title)}`,
+                    needs_sync: false,
+                    sync_count: 0,
+                }));
+                const dummies = buildDummyItems();
+                return [...saved, ...dummies];
+            }
+
+            function findAnyItem(id, isDummy) {
+                return getAllItems().find((entry) => String(entry.id) === String(id) && Boolean(entry.is_dummy) === Boolean(isDummy)) || null;
+            }
+
+            function updateStatsAndTabs(allItems) {
+                const total = allItems.length;
+                const published = allItems.filter((i) => i.status === 'Published').length;
+                const draft = allItems.filter((i) => i.status === 'Draft').length;
+                const archived = allItems.filter((i) => i.status === 'Archived').length;
+
+                const savedSnapshots = allItems
+                    .filter((i) => !i.is_dummy)
+                    .reduce((acc, i) => acc + (Array.isArray(i.snapshots) ? i.snapshots.length : 0), 0);
+                const hiddenDummyCount = store.readHiddenDummies().length;
+                const totalSnapshots = savedSnapshots + Math.max(0, Number(init.baselineSnapshots || 14) - hiddenDummyCount);
+
+                const statMap = {
+                    total,
+                    published,
+                    draft,
+                    snapshots: totalSnapshots,
+                };
+                Object.entries(statMap).forEach(([key, value]) => {
+                    const el = document.querySelector(`[data-stat="${key}"]`);
+                    if (el) el.textContent = String(value);
+                });
+
+                const countMap = { all: total, published, draft, archived };
+                tabs.forEach((tab) => {
+                    const key = tab.dataset.filter;
+                    const label = tab.dataset.label || key;
+                    tab.textContent = `${label} (${countMap[key] ?? 0})`;
+                });
+            }
+
+            function renderStatusBadge(status) {
+                if (status === 'Published') {
+                    return '<span class="inline-flex min-w-20 justify-center rounded bg-[#E3F4E6] px-2.5 py-1 text-[11px] font-semibold text-[#2F7A3D]">Published</span>';
+                }
+                if (status === 'Archived') {
+                    return '<span class="inline-flex min-w-20 justify-center rounded bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">Arsip</span>';
+                }
+                return '<span class="inline-flex min-w-20 justify-center rounded bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">Draft</span>';
+            }
+
+            function renderSubline(item, unpublished) {
+                const headline = esc(item.headline || 'Draft CV');
+                if (item.status === 'Published') {
+                    const pubUrl = item.is_dummy
+                        ? `${init.publicBaseUrl}/${encodeURIComponent(item.slug)}`
+                        : `${init.previewBaseUrl}/${encodeURIComponent(item.template)}?id=${encodeURIComponent(item.id)}&mode=published&previewKey=${encodeURIComponent(store.ACTIVE_DRAFT_KEY)}`;
+                    const pendingPill = unpublished
+                        ? ' <span class="mt-1 inline-flex items-center rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800" style="margin-left: 0.25rem;">Ada perubahan belum dipublikasikan</span>'
+                        : '';
+                    return `${headline} · <a href="${pubUrl}" target="_blank" rel="noopener noreferrer" class="hover:text-[#3A6BB3] hover:underline">${esc(item.public_url)}</a>${pendingPill}`;
+                }
+                if (item.status === 'Archived') {
+                    return `${headline} · <span>Diarsipkan (tidak tampil publik)</span>`;
+                }
+                if (item.needs_sync) {
+                    return `${headline} · <span class="text-[#3A6BB3]">Pembaruan master tersedia (${item.sync_count} record)</span>`;
+                }
+                return `${headline} · <span>Privat (belum dipublikasikan)</span>`;
+            }
+
+            function renderActions(item, unpublished) {
+                const dummyFlag = item.is_dummy ? '1' : '0';
+                const editUrl = item.is_dummy
+                    ? `${init.builderBaseUrl}?cv=${encodeURIComponent(item.id)}`
+                    : `${init.builderBaseUrl}?resume=1&id=${encodeURIComponent(item.id)}`;
+                const previewUrl = item.is_dummy
+                    ? `${init.previewBaseUrl}/${encodeURIComponent(item.template)}`
+                    : `${init.previewBaseUrl}/${encodeURIComponent(item.template)}?id=${encodeURIComponent(item.id)}&previewKey=${encodeURIComponent(store.ACTIVE_DRAFT_KEY)}`;
+                const pdfUrl = item.is_dummy
+                    ? `${init.previewBaseUrl}/${encodeURIComponent(item.template)}`
+                    : `${init.previewBaseUrl}/${encodeURIComponent(item.template)}?id=${encodeURIComponent(item.id)}&previewKey=${encodeURIComponent(store.ACTIVE_DRAFT_KEY)}&print=1`;
+                const snapCount = Array.isArray(item.snapshots) ? item.snapshots.length : 0;
+
+                if (item.status === 'Archived') {
+                    return `
+                        <div class="flex flex-wrap items-center gap-1.5 text-[12px] font-semibold">
+                            <button type="button" data-action="restore" data-id="${esc(item.id)}" data-dummy="${dummyFlag}" class="text-[#2B77C5] hover:underline cursor-pointer">Pulihkan</button>
+                            <span class="text-slate-300" aria-hidden="true">·</span>
+                            <a href="${previewUrl}" target="_blank" rel="noopener noreferrer" class="text-[#3A6BB3] hover:underline">Preview</a>
+                            <span class="text-slate-300" aria-hidden="true">·</span>
+                            <button type="button" data-action="snapshots" data-id="${esc(item.id)}" data-dummy="${dummyFlag}" class="text-slate-600 hover:underline cursor-pointer">Riwayat (${snapCount})</button>
+                            <span class="text-slate-300" aria-hidden="true">·</span>
+                            <button type="button" data-action="delete" data-id="${esc(item.id)}" data-dummy="${dummyFlag}" class="text-red-600 hover:underline cursor-pointer">Hapus</button>
+                        </div>`;
+                }
+
+                const publishControl = item.status === 'Published'
+                    ? `${unpublished ? `<button type="button" data-action="publish" data-id="${esc(item.id)}" data-dummy="${dummyFlag}" class="text-amber-700 hover:underline cursor-pointer">Republish</button><span class="text-slate-300" aria-hidden="true">·</span>` : ''}<button type="button" data-action="unpublish" data-id="${esc(item.id)}" data-dummy="${dummyFlag}" class="text-slate-600 hover:underline cursor-pointer">Unpublish</button>`
+                    : `<button type="button" data-action="publish" data-id="${esc(item.id)}" data-dummy="${dummyFlag}" class="text-[#2F7A3D] hover:underline cursor-pointer">Publish</button>`;
+
+                return `
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-semibold">
+                        <a href="${editUrl}" class="text-[#3A6BB3] hover:underline">Edit</a>
+                        <span class="text-slate-300" aria-hidden="true">·</span>
+                        <button type="button" data-action="rename" data-id="${esc(item.id)}" data-dummy="${dummyFlag}" class="text-slate-700 hover:underline cursor-pointer">Rename</button>
+                        <span class="text-slate-300" aria-hidden="true">·</span>
+                        <a href="${previewUrl}" target="_blank" rel="noopener noreferrer" class="text-[#3A6BB3] hover:underline">Preview</a>
+                        <span class="text-slate-300" aria-hidden="true">·</span>
+                        <a href="${pdfUrl}" target="_blank" rel="noopener noreferrer" class="text-[#3A6BB3] hover:underline">PDF</a>
+                        <span class="text-slate-300" aria-hidden="true">·</span>
+                        <button type="button" data-action="duplicate" data-id="${esc(item.id)}" data-dummy="${dummyFlag}" class="text-[#3A6BB3] hover:underline cursor-pointer">Duplikat</button>
+                        <span class="text-slate-300" aria-hidden="true">·</span>
+                        <button type="button" data-action="snapshots" data-id="${esc(item.id)}" data-dummy="${dummyFlag}" class="text-slate-600 hover:underline cursor-pointer">Riwayat (${snapCount})</button>
+                        <span class="text-slate-300" aria-hidden="true">·</span>
+                        ${publishControl}
+                        <span class="text-slate-300" aria-hidden="true">·</span>
+                        <button type="button" data-action="archive" data-id="${esc(item.id)}" data-dummy="${dummyFlag}" class="text-amber-700 hover:underline cursor-pointer">Arsipkan</button>
+                        <span class="text-slate-300" aria-hidden="true">·</span>
+                        <button type="button" data-action="delete" data-id="${esc(item.id)}" data-dummy="${dummyFlag}" class="text-red-600 hover:underline cursor-pointer">Hapus</button>
+                    </div>`;
+            }
+
+            function renderTable() {
+                const allItems = getAllItems();
+                updateStatsAndTabs(allItems);
+
+                const query = (searchInput?.value || '').trim().toLowerCase();
+                const filtered = allItems.filter((item) => {
+                    const statusKey = item.status.toLowerCase();
+                    const matchStatus = activeFilter === 'all' || statusKey === activeFilter;
+                    const haystack = [item.title, item.headline, store.templateLabel(item.template), item.public_url, item.version].join(' ').toLowerCase();
+                    const matchQuery = query === '' || haystack.includes(query);
+                    return matchStatus && matchQuery;
+                });
+
+                if (filtered.length === 0) {
+                    tbody.innerHTML = `
+                        <tr id="cv-empty-row">
+                            <td colspan="5" class="px-4 py-8 text-center text-[13px] text-slate-500">Tidak ada CV yang cocok dengan filter atau pencarian.</td>
+                        </tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = filtered.map((item) => {
+                    const unpublished = !item.is_dummy && store.hasUnpublishedChanges(item);
+                    const updatedNote = item.updated_at ? `<span class="mt-0.5 block text-[11px] text-slate-400">Diperbarui ${esc(store.formatDateTime(item.updated_at))}</span>` : '';
+                    return `
+                        <tr class="cv-row odd:bg-white even:bg-slate-50/60 hover:bg-[#F3F6FB]"
+                            data-status="${esc(item.status.toLowerCase())}">
+                            <td class="px-4 py-3">
+                                <p class="font-semibold text-[#0F172A]">${esc(item.title)}</p>
+                                <p class="mt-0.5 text-[12px] text-slate-500">${renderSubline(item, unpublished)}</p>
+                                ${updatedNote}
+                            </td>
+                            <td class="px-4 py-3 text-slate-700">${esc(store.templateLabel(item.template))}</td>
+                            <td class="px-4 py-3 font-semibold tabular-nums text-[#0F172A]">${esc(item.version)}</td>
+                            <td class="px-4 py-3">${renderStatusBadge(item.status)}</td>
+                            <td class="px-4 py-3">${renderActions(item, unpublished)}</td>
+                        </tr>`;
+                }).join('');
+            }
+
+            function openModal(id) {
+                document.getElementById(id)?.classList.remove('hidden');
+            }
+
+            function closeModal(id) {
+                document.getElementById(id)?.classList.add('hidden');
+            }
+
+            function openRenameModal(item) {
+                activeRenameTarget = item;
+                const input = document.getElementById('rename-cv-input');
+                if (input) {
+                    input.value = item.title;
+                    setTimeout(() => {
+                        input.focus();
+                        input.select();
+                    }, 20);
+                }
+                openModal('modal-rename-cv');
+            }
+
+            function openSnapshotsModal(item) {
+                activeSnapshotTarget = item;
+                const subtitle = document.getElementById('modal-snapshots-subtitle');
+                const listEl = document.getElementById('modal-snapshots-list');
+                if (subtitle) subtitle.textContent = `${item.title} (${store.templateLabel(item.template)} · ${item.version})`;
+
+                if (listEl) {
+                    if (item.is_dummy) {
+                        listEl.innerHTML = `<div class="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-xs text-slate-600">Versi ini adalah data contoh bawaan. Klik <strong>Edit</strong> lalu <strong>Simpan Snapshot</strong> di CV Builder (atau <strong>Duplikat</strong> terlebih dahulu) untuk membuat riwayat snapshot yang dapat dipulihkan.</div>`;
+                    } else if (!Array.isArray(item.snapshots) || item.snapshots.length === 0) {
+                        listEl.innerHTML = `<div class="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-xs text-slate-600">Belum ada snapshot tersimpan untuk CV ini. Simpan snapshot dari Step 7 atau tombol <strong>Simpan Snapshot</strong> di CV Builder.</div>`;
+                    } else {
+                        listEl.innerHTML = item.snapshots.map((snap) => `
+                            <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+                                <div class="min-w-0">
+                                    <p class="text-xs font-bold text-[#0F172A]">${esc(snap.version)} <span class="font-normal text-slate-500">— ${esc(snap.note || 'Snapshot tersimpan')}</span></p>
+                                    <p class="mt-0.5 text-[11px] text-slate-500">${esc(store.formatDateTime(snap.created_at))}</p>
+                                </div>
+                                <button type="button"
+                                        data-restore-snap="${esc(snap.snapshot_id)}"
+                                        class="rounded-md bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700 cursor-pointer">
+                                    Pulihkan Versi Ini
+                                </button>
+                            </div>`).join('');
+                    }
+                }
+                openModal('modal-snapshots-cv');
+            }
+
+            function openDeleteModal(item) {
+                activeDeleteTarget = item;
+                const nameEl = document.getElementById('modal-delete-name');
+                if (nameEl) nameEl.textContent = item.title;
+                openModal('modal-delete-cv');
+            }
+
+            // Tab filter
+            tabs.forEach((tab) => {
                 tab.addEventListener('click', function () {
                     activeFilter = tab.dataset.filter;
-                    tabs.forEach(function (other) {
+                    tabs.forEach((other) => {
                         const isActive = other === tab;
                         other.setAttribute('aria-selected', String(isActive));
                         activeClasses.forEach((cls) => other.classList.toggle(cls, isActive));
                         idleClasses.forEach((cls) => other.classList.toggle(cls, !isActive));
                     });
-                    applyFilters();
+                    renderTable();
                 });
             });
 
-            searchInput?.addEventListener('input', applyFilters);
+            searchInput?.addEventListener('input', renderTable);
 
-            document.querySelectorAll('[data-toast]').forEach(function (button) {
-                button.addEventListener('click', function () {
-                    window.cvToast(button.dataset.toast);
-                });
+            // Action delegation pada tabel
+            tbody.addEventListener('click', function (event) {
+                const btn = event.target.closest('button[data-action]');
+                if (!btn) return;
+                const action = btn.dataset.action;
+                const id = btn.dataset.id;
+                const isDummy = btn.dataset.dummy === '1';
+                const item = findAnyItem(id, isDummy);
+                if (!item) return;
+
+                if (action === 'rename') {
+                    openRenameModal(item);
+                } else if (action === 'duplicate') {
+                    const copy = store.duplicateItem(item);
+                    window.cvToast(`"${copy.title}" dibuat sebagai Draft independen.`);
+                    renderTable();
+                } else if (action === 'publish') {
+                    if (isDummy) {
+                        store.writeDummyOverride(id, { status: 'Published', published_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+                    } else {
+                        store.publishItem(id);
+                    }
+                    window.cvToast(`"${item.title}" berhasil dipublikasikan.`);
+                    renderTable();
+                } else if (action === 'unpublish') {
+                    if (isDummy) {
+                        store.writeDummyOverride(id, { status: 'Draft', updated_at: new Date().toISOString() });
+                    } else {
+                        store.unpublishItem(id);
+                    }
+                    window.cvToast(`"${item.title}" dikembalikan ke status Draft.`);
+                    renderTable();
+                } else if (action === 'snapshots') {
+                    openSnapshotsModal(item);
+                } else if (action === 'archive') {
+                    if (isDummy) {
+                        store.writeDummyOverride(id, { status: 'Archived', updated_at: new Date().toISOString() });
+                    } else {
+                        store.archiveItem(id);
+                    }
+                    window.cvToast(`"${item.title}" dipindahkan ke tab Arsip.`);
+                    renderTable();
+                } else if (action === 'restore') {
+                    if (isDummy) {
+                        store.writeDummyOverride(id, { status: 'Draft', updated_at: new Date().toISOString() });
+                    } else {
+                        store.restoreArchivedItem(id);
+                    }
+                    window.cvToast(`"${item.title}" dipulihkan ke status Draft.`);
+                    renderTable();
+                } else if (action === 'delete') {
+                    openDeleteModal(item);
+                }
+            });
+
+            // Form Rename submit
+            document.getElementById('form-rename-cv')?.addEventListener('submit', function (event) {
+                event.preventDefault();
+                if (!activeRenameTarget) return;
+                const input = document.getElementById('rename-cv-input');
+                const newTitle = (input?.value || '').trim();
+                if (!newTitle) return;
+
+                if (activeRenameTarget.is_dummy) {
+                    store.writeDummyOverride(activeRenameTarget.id, { title: newTitle, updated_at: new Date().toISOString() });
+                } else {
+                    store.renameItem(activeRenameTarget.id, newTitle);
+                }
+                closeModal('modal-rename-cv');
+                activeRenameTarget = null;
+                window.cvToast(`Nama CV diubah menjadi "${newTitle}".`);
+                renderTable();
+            });
+
+            // Restore snapshot inside modal
+            document.getElementById('modal-snapshots-list')?.addEventListener('click', function (event) {
+                const btn = event.target.closest('button[data-restore-snap]');
+                if (!btn || !activeSnapshotTarget || activeSnapshotTarget.is_dummy) return;
+                const result = store.restoreSnapshot(activeSnapshotTarget.id, btn.dataset.restoreSnap);
+                if (result) {
+                    store.setActiveDraft(result.item.draft_data);
+                    closeModal('modal-snapshots-cv');
+                    window.cvToast(`Versi ${result.snapshot.version} dipulihkan ke draft "${result.item.title}".`);
+                    renderTable();
+                }
+            });
+
+            // Delete confirmation
+            document.getElementById('confirm-delete-cv-btn')?.addEventListener('click', function () {
+                if (!activeDeleteTarget) return;
+                const title = activeDeleteTarget.title;
+                if (activeDeleteTarget.is_dummy) {
+                    store.hideDummy(activeDeleteTarget.id);
+                } else {
+                    store.removeById(activeDeleteTarget.id);
+                }
+                closeModal('modal-delete-cv');
+                activeDeleteTarget = null;
+                window.cvToast(`"${title}" berhasil dihapus permanen.`);
+                renderTable();
+            });
+
+            // Close modal triggers
+            document.querySelectorAll('[data-close-modal]').forEach((el) => {
+                el.addEventListener('click', () => closeModal(el.dataset.closeModal));
+            });
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape') {
+                    ['modal-rename-cv', 'modal-snapshots-cv', 'modal-delete-cv'].forEach(closeModal);
+                }
+            });
+
+            // Sinkron antar tab browser
+            window.addEventListener('storage', function (event) {
+                if (
+                    event.key === store.LIST_KEY ||
+                    event.key === store.HIDDEN_DUMMY_KEY ||
+                    event.key === store.DUMMY_OVERRIDES_KEY
+                ) {
+                    renderTable();
+                }
             });
 
             const sidebar = document.getElementById('mobile-sidebar');
             document.getElementById('open-sidebar')?.addEventListener('click', () => sidebar.classList.remove('hidden'));
             sidebar?.querySelector('[data-close-sidebar]')?.addEventListener('click', () => sidebar.classList.add('hidden'));
+
+            renderTable();
         })();
     </script>
 @endpush

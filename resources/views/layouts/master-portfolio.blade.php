@@ -20,6 +20,28 @@
 
 @section('title', 'Master Portfolio — PortoCV')
 
+@push('styles')
+    <style>
+        .mp-workspace-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 20px;
+            align-items: start;
+        }
+        @media (min-width: 1024px) {
+            .mp-workspace-grid {
+                grid-template-columns: 260px minmax(0, 1fr);
+                gap: 24px;
+            }
+        }
+        .mp-submodule-active {
+            background-color: #E6F1FA;
+            color: #132C46;
+            font-weight: 700;
+        }
+    </style>
+@endpush
+
 @section('search_hidden_inputs')
     @if (isset($filters))
         @if (($filters['status'] ?? 'active') !== 'active')
@@ -63,7 +85,7 @@
     ])
 
     {{-- 2-Column Master Portfolio Workspace: 17 Submodules Card + Main Table/Form --}}
-    <div class="grid grid-cols-1 gap-5 lg:grid-cols-[216px_minmax(0,1fr)] items-start">
+    <div class="mp-workspace-grid">
         {{-- Left Submodule Navigation Card --}}
         <aside class="hidden lg:block rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             @include('master-portfolio.partials.sidebar-links', [

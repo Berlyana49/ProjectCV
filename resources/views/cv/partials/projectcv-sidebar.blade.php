@@ -3,8 +3,14 @@
     $brandTitle = $brandTitle ?? 'PortoCV';
     $brandSubtitle = $brandSubtitle ?? 'Portfolio & CV System';
     $brandHref = $brandHref ?? route('dashboard.user');
-    $footerName = $footerName ?? (auth()->user()?->name ?: 'Admin User');
-    $footerSubtitle = $footerSubtitle ?? 'Registered User';
+    $authUser = auth()->user();
+    $resolvedRoleLabel = match ((string) ($authUser?->role ?? '')) {
+        'super_admin' => 'Super Administrator',
+        'user' => 'Registered User',
+        default => 'Guest',
+    };
+    $footerName = $authUser?->name ?? 'Guest';
+    $footerSubtitle = $resolvedRoleLabel;
     $sidebarLinks = $sidebarLinks ?? [
         ['key' => 'dashboard', 'label' => 'Dashboard', 'href' => route('dashboard.user')],
         ['key' => 'master-portfolio', 'label' => 'Master Portfolio', 'href' => route('master-portfolio.index')],
@@ -12,7 +18,7 @@
         ['key' => 'cv-builder', 'label' => 'CV Builder', 'href' => route('cv.builder', ['new' => 1, 'step' => 1])],
         ['key' => 'cv-templates', 'label' => 'CV Templates', 'href' => route('cv.templates')],
         ['key' => 'document-library', 'label' => 'Document Library', 'href' => route('document-library.index')],
-        ['key' => 'published-cvs', 'label' => 'Published CVs', 'href' => route('cv.public', ['slug' => 'asep-surahmat-trainer'])],
+        ['key' => 'published-cvs', 'label' => 'Published CVs', 'href' => route('published-cvs.index')],
         ['key' => 'activity-history', 'label' => 'Activity History', 'href' => route('activity-history.index')],
         ['key' => 'settings', 'label' => 'Settings', 'href' => route('settings.index')],
     ];
@@ -51,8 +57,17 @@
         </nav>
     </div>
 
-    <div class="border-t border-white/10 px-6 py-5 shrink-0">
-        <p class="truncate text-[12px] font-semibold text-white">{{ $footerName }}</p>
-        <p class="mt-0.5 truncate text-[11px] text-[#8FA7C0]">{{ $footerSubtitle }}</p>
+    <div class="border-t border-white/10 px-6 py-5 shrink-0 space-y-3">
+        <div>
+            <p class="truncate text-[12px] font-semibold text-white">{{ $footerName }}</p>
+            <p class="mt-0.5 truncate text-[11px] text-[#8FA7C0]">{{ $footerSubtitle }}</p>
+        </div>
+        <form method="POST" action="{{ route('logout') }}">
+            @csrf
+            <button type="submit"
+                    class="w-full rounded-md border border-white/15 bg-white/10 px-3 py-1.5 text-[11.5px] font-semibold text-white transition hover:bg-white/20 cursor-pointer">
+                Keluar
+            </button>
+        </form>
     </div>
 </aside>

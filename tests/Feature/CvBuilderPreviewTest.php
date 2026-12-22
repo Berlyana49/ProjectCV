@@ -2,10 +2,22 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class CvBuilderPreviewTest extends TestCase
 {
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $user = User::factory()->create(['role' => 'user']);
+        $this->actingAs($user);
+    }
+
     public function test_ats_friendly_preview_renders_dummy_cv_data(): void
     {
         $response = $this->get('/cv/preview/ats-friendly');

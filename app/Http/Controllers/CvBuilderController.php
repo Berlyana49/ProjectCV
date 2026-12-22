@@ -49,6 +49,7 @@ class CvBuilderController extends Controller
                 ],
             ],
             'cvs' => $cvs,
+            'defaultBuilderSkeleton' => $this->dummyBuilderData('corporate'),
         ]);
     }
 
@@ -90,6 +91,7 @@ class CvBuilderController extends Controller
             'currentUser' => $this->currentWorkspaceUser($request),
             'cvMeta' => [
                 'id' => $selectedCv['id'] ?? null,
+                'resume_id' => $request->filled('id') ? (string) $request->query('id') : null,
                 'title' => $selectedCv['title'] ?? '',
                 'purpose' => $selectedCv ? ($selectedCv['headline'].' — Versi CV Terstruktur') : '',
                 'public_slug' => $selectedCv['public_slug'] ?? ($selectedCv ? Str::slug($selectedCv['title']) : ''),
@@ -118,6 +120,47 @@ class CvBuilderController extends Controller
      * Display the CV Templates gallery showing all 6 master templates with live A4 thumbnails.
      */
     public function templates(Request $request): View
+    {
+        return view('cv.templates', [
+            'currentUser' => $this->currentWorkspaceUser($request),
+            'templates' => $this->masterTemplateItems(),
+        ]);
+    }
+
+    /**
+     * Display the Published CVs management page for Registered Users.
+     */
+    public function publishedCvs(Request $request): View
+    {
+        $currentUser = $this->currentWorkspaceUser($request);
+        $published = array_values(array_filter(
+            $this->dummyMyCvs(),
+            static fn (array $item): bool => $item['status'] === 'published'
+        ));
+
+        return view('cv.published-cvs', [
+            'currentUser' => $currentUser,
+            'displayName' => $currentUser['name'],
+            'publishedCvs' => $published,
+            'search' => trim((string) $request->query('q', '')),
+        ]);
+    }
+
+    /**
+     * Build the 6 master CV template definitions with live preview states (reused by Admin panel).
+     *
+     * @return list<array{
+     *     slug: string,
+     *     code: string,
+     *     name: string,
+     *     title: string,
+     *     layout_key: string,
+     *     layout_label: string,
+     *     description: string,
+     *     preview_state: array<string, mixed>,
+     * }>
+     */
+    public function masterTemplateItems(): array
     {
         $descriptions = [
             'ats-friendly' => [
@@ -176,10 +219,7 @@ class CvBuilderController extends Controller
             ];
         }
 
-        return view('cv.templates', [
-            'currentUser' => $this->currentWorkspaceUser($request),
-            'templates' => $templates,
-        ]);
+        return $templates;
     }
 
     /**
@@ -189,9 +229,16 @@ class CvBuilderController extends Controller
      */
     private function currentWorkspaceUser(Request $request): array
     {
+        $user = $request->user();
+        $roleLabel = match ((string) ($user?->role ?? '')) {
+            'super_admin' => 'Super Administrator',
+            'user' => 'Registered User',
+            default => 'Guest',
+        };
+
         return [
-            'name' => $request->user()?->name ?: 'Admin User',
-            'role_label' => 'Registered User',
+            'name' => $user?->name ?? 'Guest',
+            'role_label' => $roleLabel,
         ];
     }
 
@@ -510,9 +557,10 @@ class CvBuilderController extends Controller
 
         $meta = $catalog[$template];
 
-        if ($request->filled('previewKey')) {
+        if ($request->filled('previewKey') || $request->filled('id')) {
+            $previewId = $request->filled('id') ? (string) $request->query('id') : null;
             $fallback = $this->dummyBuilderData($template);
-            if ($request->query('cv') === 'new') {
+            if ($request->query('cv') === 'new' || ($previewId !== null && str_starts_with($previewId, 'cv_'))) {
                 $fallback = $this->emptyNewBuilderState($fallback);
             }
 
@@ -520,7 +568,10 @@ class CvBuilderController extends Controller
                 'template' => $template,
                 'templateMeta' => $meta,
                 'templateCatalog' => $catalog,
-                'previewKey' => (string) $request->query('previewKey'),
+                'previewKey' => (string) $request->query('previewKey', 'cv_builder_active_draft'),
+                'previewId' => $previewId,
+                'previewMode' => $request->query('mode') === 'published' ? 'published' : 'draft',
+                'autoPrint' => $request->boolean('print'),
                 'cvId' => $request->query('cv') !== 'new' ? $request->query('cv') : null,
                 'fallbackBuilder' => $fallback,
             ]);

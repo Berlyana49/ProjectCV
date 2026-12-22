@@ -41,7 +41,7 @@ class ActivityHistoryController extends Controller
         return view('activity-history.index', [
             'user' => $user,
             'profile' => $profile,
-            'displayName' => $profile?->formatted_name ?: 'Ir. Asep Surahmat, M.Kom.',
+            'displayName' => $request->user()?->name ?? 'Guest',
             'tabs' => $tabs,
             'activeTab' => $activeTab,
             'search' => $search,

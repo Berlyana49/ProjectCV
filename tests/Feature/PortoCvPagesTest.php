@@ -31,19 +31,21 @@ class PortoCvPagesTest extends TestCase
 
     public function test_activity_history_page_filters_and_exports_csv(): void
     {
-        $this->get(route('activity-history.index'))
+        $user = User::factory()->create(['role' => 'user']);
+
+        $this->actingAs($user)->get(route('activity-history.index'))
             ->assertOk()
             ->assertSee('Activity History &amp; Audit Log', false)
             ->assertSee('Riwayat Log Aktivitas')
             ->assertSee('Ringkasan 30 Hari')
             ->assertSee('Mempublikasikan CV Professional Trainer (v2.0) ke Public URL');
 
-        $this->get(route('activity-history.index', ['module' => 'publikasi']))
+        $this->actingAs($user)->get(route('activity-history.index', ['module' => 'publikasi']))
             ->assertOk()
             ->assertSee('Publikasi CV')
             ->assertDontSee('Backup Data');
 
-        $csvResponse = $this->get(route('activity-history.export'));
+        $csvResponse = $this->actingAs($user)->get(route('activity-history.export'));
         $csvResponse->assertOk();
         $csvResponse->assertHeader('content-type', 'text/csv; charset=UTF-8');
         $this->assertStringContainsString('Deskripsi Aktivitas', $csvResponse->streamedContent());
@@ -70,14 +72,16 @@ class PortoCvPagesTest extends TestCase
 
     public function test_settings_page_saves_preferences_and_exports_json_backup(): void
     {
-        $this->get(route('settings.index'))
+        $user = User::factory()->create(['role' => 'user']);
+
+        $this->actingAs($user)->get(route('settings.index'))
             ->assertOk()
             ->assertSee('Pengaturan Akun &amp; Preferensi', false)
             ->assertSee('Profil Akun &amp; Lokalisasi', false)
             ->assertSee('Kebijakan Privasi &amp; Snapshot Default', false)
             ->assertSee('Backup &amp; Portabilitas Data (JSON)', false);
 
-        $this->put(route('settings.update'), [
+        $this->actingAs($user)->put(route('settings.update'), [
             'full_name' => 'Dr. Ir. Asep Surahmat, M.Kom.',
             'email' => 'asep.baru@institusi.ac.id',
             'language' => 'id',
@@ -88,12 +92,12 @@ class PortoCvPagesTest extends TestCase
         ])->assertRedirect(route('settings.index'))
             ->assertSessionHas('status');
 
-        $this->get(route('settings.index'))
+        $this->actingAs($user)->get(route('settings.index'))
             ->assertOk()
             ->assertSee('Dr. Ir. Asep Surahmat, M.Kom.')
             ->assertSee('asep.baru@institusi.ac.id');
 
-        $backupResponse = $this->get(route('settings.backup.export'));
+        $backupResponse = $this->actingAs($user)->get(route('settings.backup.export'));
         $backupResponse->assertOk();
         $backupResponse->assertHeader('content-type', 'application/json; charset=UTF-8');
         $this->assertStringContainsString('master_portfolio_records', $backupResponse->streamedContent());

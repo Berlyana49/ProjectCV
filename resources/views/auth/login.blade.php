@@ -62,10 +62,10 @@
                     class="rounded-lg px-2 py-2.5 text-slate-600 transition hover:bg-white hover:text-[#173b55]">
                     Pengguna
                 </button>
-                <button type="button" onclick="setRole('visitor')" id="tab-visitor"
-                    class="rounded-lg px-2 py-2.5 text-slate-600 transition hover:bg-white hover:text-[#173b55]">
+                <a href="{{ route('public-visitor') }}" id="tab-visitor"
+                    class="rounded-lg px-2 py-2.5 text-center text-slate-600 transition hover:bg-white hover:text-[#173b55]">
                     Pengunjung
-                </button>
+                </a>
             </div>
 
             @if ($errors->any())
@@ -103,19 +103,6 @@
                 </button>
             </form>
 
-            <form method="GET" action="{{ url('/cv') }}" id="form-visitor" class="mt-6 hidden space-y-4"
-                onsubmit="event.preventDefault(); window.location.href='/cv/' + encodeURIComponent(document.getElementById('slug').value.trim());">
-                <div>
-                    <label for="slug" class="mb-1.5 block text-sm font-semibold text-slate-700">Kode / tautan CV publik</label>
-                    <input type="text" id="slug" required placeholder="contoh: nama-cv-profesional"
-                        class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-[#2f70b7] focus:ring-4 focus:ring-sky-100">
-                    <p class="mt-2 text-xs leading-5 text-slate-500">Masukkan kode CV yang telah dibagikan pemiliknya.</p>
-                </div>
-                <button type="submit" class="w-full rounded-xl bg-[#2f70b7] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#255d98]">
-                    Lihat CV Publik
-                </button>
-            </form>
-
             <p class="mt-6 border-t border-slate-100 pt-5 text-center text-sm text-slate-500">
                 Belum punya akun?
                 <a href="{{ route('register') }}" class="font-semibold text-[#2f70b7] hover:text-[#173b55]">Daftar sekarang</a>
@@ -125,27 +112,21 @@
 
     <script>
         function setRole(role) {
-            const roles = ['super_admin', 'user', 'visitor'];
+            const roles = ['super_admin', 'user'];
             roles.forEach((item) => {
                 const button = document.getElementById('tab-' + item);
+                if (!button) return;
                 button.className = item === role
                     ? 'rounded-lg bg-[#173b55] px-2 py-2.5 text-white shadow-sm transition'
                     : 'rounded-lg px-2 py-2.5 text-slate-600 transition hover:bg-white hover:text-[#173b55]';
             });
 
-            const formLogin = document.getElementById('form-login');
-            const formVisitor = document.getElementById('form-visitor');
             const roleInput = document.getElementById('role-input');
             const accountCopy = document.querySelector('.mb-7 p:last-child');
-
-            if (role === 'visitor') {
-                formLogin.classList.add('hidden');
-                formVisitor.classList.remove('hidden');
-                accountCopy.textContent = 'Masukkan kode CV yang ingin Anda lihat.';
-            } else {
-                formVisitor.classList.add('hidden');
-                formLogin.classList.remove('hidden');
+            if (roleInput) {
                 roleInput.value = role;
+            }
+            if (accountCopy) {
                 accountCopy.textContent = role === 'super_admin'
                     ? 'Pilih jenis akun lalu masukkan informasi masuk Anda.'
                     : 'Masuk untuk mengelola portofolio dan CV Anda.';

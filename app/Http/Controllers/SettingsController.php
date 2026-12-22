@@ -33,7 +33,7 @@ class SettingsController extends Controller
             }
         }
 
-        $defaults = $this->defaultSettings($profile?->formatted_name, $profile?->email ?? $user?->email);
+        $defaults = $this->defaultSettings($profile?->formatted_name ?: $user?->name, $profile?->email ?: $user?->email);
         $stored = (array) $request->session()->get(self::SESSION_KEY, []);
         $settings = array_merge($defaults, $stored);
 
@@ -46,7 +46,7 @@ class SettingsController extends Controller
         return view('settings.index', [
             'user' => $user,
             'profile' => $profile,
-            'displayName' => $settings['full_name'],
+            'displayName' => $request->user()?->name ?? 'Guest',
             'settings' => $settings,
             'activeCategory' => $activeCategory,
             'search' => trim((string) $request->query('q', '')),
@@ -194,8 +194,8 @@ class SettingsController extends Controller
     private function defaultSettings(?string $profileName = null, ?string $profileEmail = null): array
     {
         return [
-            'full_name' => $profileName ?: 'Ir. Asep Surahmat, M.Kom.',
-            'email' => $profileEmail ?: 'asep.surahmat@institusi.ac.id',
+            'full_name' => $profileName ?: 'Guest',
+            'email' => $profileEmail ?: '',
             'language' => 'id',
             'paper_size' => 'a4',
             'private_by_default' => true,

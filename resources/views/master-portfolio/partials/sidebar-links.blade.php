@@ -39,7 +39,7 @@
             @if ($cat['is_implemented'] && $cat['url'])
                 <a href="{{ $cat['url'] }}"
                    @if ($isActive) aria-current="page" @endif
-                   class="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[12px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B77C5] {{ $isActive ? 'bg-[#E6F1FA] text-[#132C46] font-bold' : 'text-[#334155] font-medium hover:bg-slate-50 hover:text-[#132C46]' }}">
+                   class="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[12px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B77C5] {{ $isActive ? 'mp-submodule-active bg-[#EBF2FA] text-[#132C46] font-bold' : 'text-[#334155] font-medium hover:bg-slate-50 hover:text-[#132C46]' }}">
                     <span class="truncate">{{ $cat['name'] }}</span>
                     <span class="shrink-0 tabular-nums text-[11.5px] {{ $isActive ? 'text-[#132C46] font-bold' : 'text-[#64748B]' }}">
                         {{ $cat['count'] }}

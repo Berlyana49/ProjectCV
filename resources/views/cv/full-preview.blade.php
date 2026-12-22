@@ -60,7 +60,7 @@
         <div class="no-print w-full max-w-[210mm] flex flex-wrap items-center justify-between gap-3 mb-4">
             <div class="flex flex-wrap items-center gap-2">
                 <a id="back-to-builder-link"
-                   href="{{ route('cv.builder', array_filter(['resume' => 1, 'cv' => $cvId, 'template' => $template])) }}"
+                   href="{{ route('cv.builder', array_filter(['resume' => 1, 'id' => $previewId, 'cv' => $previewId ? null : $cvId, 'template' => $template])) }}"
                    class="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50">
                     ← Kembali ke CV Builder
                 </a>
@@ -89,10 +89,15 @@
 @endsection
 
 @push('scripts')
+    @include('cv.partials.cv-storage-script')
     <script>
         (function () {
-            const ACTIVE_DRAFT_KEY = 'cv_builder_active_draft';
+            const store = window.CvStorage;
+            const ACTIVE_DRAFT_KEY = store.ACTIVE_DRAFT_KEY;
             const previewKey = {{ \Illuminate\Support\Js::from($previewKey) }};
+            const previewId = {{ \Illuminate\Support\Js::from($previewId) }};
+            const previewMode = {{ \Illuminate\Support\Js::from($previewMode) }};
+            const autoPrint = {{ \Illuminate\Support\Js::from($autoPrint) }};
             const fallbackState = {{ \Illuminate\Support\Js::from($fallbackBuilder) }};
             const catalogMap = {{ \Illuminate\Support\Js::from($templateCatalog) }};
             const sheetEl = document.getElementById('full-pv-sheet');
@@ -111,6 +116,18 @@
             const titleEl = document.getElementById('full-pv-title');
 
             function loadDraftState() {
+                if (previewId) {
+                    const saved = store.findById(previewId);
+                    if (saved) {
+                        const targetData = (previewMode === 'published' && saved.published_data)
+                            ? saved.published_data
+                            : saved.draft_data;
+                        if (targetData && Array.isArray(targetData.sections)) {
+                            return targetData;
+                        }
+                    }
+                }
+
                 const candidateKeys = [ACTIVE_DRAFT_KEY, previewKey].filter((k, idx, arr) => k && arr.indexOf(k) === idx);
                 for (const key of candidateKeys) {
                     try {
@@ -139,7 +156,12 @@
 
                 if (backLinkEl) {
                     const params = new URLSearchParams({ resume: '1' });
-                    if (state.meta?.id) params.set('cv', String(state.meta.id));
+                    const resolvedId = previewId || state.meta?.id;
+                    if (resolvedId && String(resolvedId).startsWith('cv_')) {
+                        params.set('id', String(resolvedId));
+                    } else if (resolvedId) {
+                        params.set('cv', String(resolvedId));
+                    }
                     if (state.template) params.set('template', state.template);
                     backLinkEl.href = `{{ route('cv.builder') }}?${params.toString()}`;
                 }
@@ -147,19 +169,25 @@
                 const tplMeta = catalogMap[state.template];
                 if (tplMeta) {
                     if (codeEl) codeEl.textContent = tplMeta.code;
-                    const cvName = state.meta?.title ? `${state.meta.title} (${tplMeta.title})` : tplMeta.title;
+                    const modeTag = previewMode === 'published' ? ' · Versi Publik' : '';
+                    const cvName = state.meta?.title
+                        ? `${state.meta.title} (${tplMeta.title})${modeTag}`
+                        : `${tplMeta.title}${modeTag}`;
                     if (titleEl) titleEl.textContent = cvName;
                     document.title = `${cvName} — Preview Penuh — PortoCV`;
                 }
             }
 
             window.addEventListener('storage', function (event) {
-                if (event.key === ACTIVE_DRAFT_KEY || event.key === previewKey) {
+                if (event.key === ACTIVE_DRAFT_KEY || event.key === previewKey || event.key === store.LIST_KEY) {
                     loadAndRender();
                 }
             });
 
             loadAndRender();
+            if (autoPrint) {
+                setTimeout(() => window.print(), 350);
+            }
         })();
     </script>
 @endpush

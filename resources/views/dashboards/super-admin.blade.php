@@ -1,22 +1,9 @@
-@extends('layouts.workspace', [
+@extends('layouts.admin', [
     'activeNav' => 'dashboard-admin',
-    'brandTitle' => 'PortoCV Admin',
-    'brandSubtitle' => 'Super Administrator',
-    'brandHref' => route('dashboard.super-admin'),
-    'footerName' => $displayName,
-    'footerSubtitle' => $displayEmail,
     'headerStatusBadge' => 'Sistem Normal · Uptime 99.9%',
     'searchAction' => route('dashboard.super-admin'),
     'searchPlaceholder' => 'Cari pengguna, email, atau log aktivitas...',
     'searchValue' => $search,
-    'navItems' => [
-        ['key' => 'dashboard-admin', 'label' => 'Dashboard Admin', 'href' => route('dashboard.super-admin')],
-        ['key' => 'manajemen-pengguna', 'label' => 'Manajemen Pengguna', 'href' => '#manajemen-pengguna'],
-        ['key' => 'master-template-cv', 'label' => 'Master Template CV', 'href' => route('cv.templates')],
-        ['key' => 'konfigurasi-sistem', 'label' => 'Konfigurasi Sistem', 'href' => null],
-        ['key' => 'log-aktivitas', 'label' => 'Log Aktivitas & Audit', 'href' => route('activity-history.index')],
-        ['key' => 'backup-retensi', 'label' => 'Backup & Retensi', 'href' => '#penyimpanan-backup'],
-    ],
 ])
 
 @section('title', 'Dashboard Super Administrator — PortoCV Admin')
@@ -32,7 +19,7 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-            <a href="{{ route('cv.templates') }}"
+            <a href="{{ route('admin.templates') }}"
                class="inline-flex items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-4 py-2.5 text-[12.5px] font-semibold text-[#132C46] shadow-2xs transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B77C5] focus-visible:ring-offset-2">
                 Kelola Template
             </a>
@@ -61,7 +48,7 @@
         <section id="manajemen-pengguna" class="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-4">
             <div class="flex items-center justify-between gap-3">
                 <h2 class="text-[14px] font-bold text-[#132C46]">Manajemen Pengguna Terbaru</h2>
-                <a href="{{ route('dashboard.super-admin') }}"
+                <a href="{{ route('admin.users') }}"
                    class="text-[12px] font-semibold text-[#2B77C5] transition hover:text-[#1D5CA0] hover:underline">
                     Lihat Semua Pengguna
                 </a>
@@ -185,9 +172,9 @@
                         class="rounded-lg border border-[#CBD5E1] bg-white px-4 py-2 text-[12px] font-semibold text-[#132C46] hover:bg-slate-50 cursor-pointer">
                     Tutup
                 </button>
-                <a href="{{ route('register') }}"
+                <a href="{{ route('admin.users') }}"
                    class="rounded-lg bg-[#2B77C5] px-4 py-2 text-[12px] font-semibold text-white hover:bg-[#2264A8]">
-                    Buka Halaman Registrasi
+                    Kelola di Manajemen Pengguna
                 </a>
             </div>
         </div>
