@@ -15,11 +15,21 @@
         <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     @endif
 
+    @include('cv.partials.live-preview-styles')
+
     <style>
         body {
             font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
             background-color: #f4f7fa;
             color: #0f172a;
+        }
+
+        .public-live-sheet .pv-sheet {
+            font-size: 13px;
+            aspect-ratio: auto;
+            min-height: 760px;
+            border: 0;
+            box-shadow: none;
         }
 
         @media print {
@@ -34,6 +44,10 @@
                 box-shadow: none !important;
                 border-radius: 0 !important;
             }
+            .public-live-sheet .pv-sheet {
+                min-height: auto;
+                font-size: 10pt;
+            }
         }
     </style>
 </head>
@@ -42,12 +56,12 @@
     <header class="no-print sticky top-0 z-20 border-b border-[#E5EBF2] bg-white">
         <div class="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
             <div class="flex flex-wrap items-center gap-3 min-w-0">
-                <a href="{{ route('dashboard.user') }}" class="text-[18px] font-bold tracking-tight text-[#132C46]">
+                <a href="{{ auth()->check() ? route('dashboard') : route('public-visitor') }}" class="text-[18px] font-bold tracking-tight text-[#132C46]">
                     PortoCV
                 </a>
                 <span class="hidden sm:inline-block h-4 w-px bg-[#CBD5E1]" aria-hidden="true"></span>
-                <span class="truncate text-[12.5px] text-[#64748B]">{{ $cv['display_url'] }}</span>
-                <span class="inline-flex items-center rounded-md bg-[#EBF2FA] px-2.5 py-1 text-[11px] font-semibold text-[#1E3A5F]">
+                <span id="public-cv-display-url" class="truncate text-[12.5px] text-[#64748B]">{{ $cv['display_url'] }}</span>
+                <span id="public-cv-version-badge" class="inline-flex items-center rounded-md bg-[#EBF2FA] px-2.5 py-1 text-[11px] font-semibold text-[#1E3A5F]">
                     Snapshot Resmi {{ $cv['version'] }}
                 </span>
             </div>
@@ -62,7 +76,8 @@
                     <span>Cetak</span>
                 </button>
 
-                <a href="{{ route('cv.public.pdf', ['slug' => $cv['slug']]) }}"
+                <a id="public-cv-pdf-btn"
+                   href="{{ route('cv.public.pdf', ['slug' => $cv['slug']]) }}"
                    class="inline-flex items-center gap-2 rounded-lg bg-[#2B77C5] px-4 py-2 text-[12.5px] font-semibold text-white shadow-xs transition hover:bg-[#2264A8]">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
@@ -77,7 +92,7 @@
     <main class="px-4 py-8 sm:px-6">
         <div class="mx-auto grid max-w-[1040px] grid-cols-1 gap-6 lg:grid-cols-[1fr_285px] items-start">
             {{-- Left: A4 Corporate CV Document Card --}}
-            <article class="cv-sheet overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+            <article id="public-cv-article" class="cv-sheet overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
                 {{-- Dark Navy Banner Header --}}
                 <div class="bg-[#132C46] px-7 py-7 text-white sm:px-9">
                     <h1 class="text-[24px] font-bold leading-tight tracking-tight">{{ $cv['full_name'] }}</h1>
@@ -174,15 +189,15 @@
                         </div>
                         <div class="flex items-center justify-between py-2.5">
                             <dt class="text-[#64748B]">Versi Snapshot</dt>
-                            <dd class="font-bold text-[#132C46]">{{ $cv['version'] }}</dd>
+                            <dd id="meta-version" class="font-bold text-[#132C46]">{{ $cv['version'] }}</dd>
                         </div>
                         <div class="flex items-center justify-between py-2.5">
                             <dt class="text-[#64748B]">Diperbarui</dt>
-                            <dd class="font-semibold text-[#132C46]">{{ $cv['updated_at'] }}</dd>
+                            <dd id="meta-updated" class="font-semibold text-[#132C46]">{{ $cv['updated_at'] }}</dd>
                         </div>
                         <div class="flex items-center justify-between py-2.5 last:pb-0">
                             <dt class="text-[#64748B]">Template</dt>
-                            <dd class="font-semibold text-[#132C46]">{{ $cv['template_name'] }}</dd>
+                            <dd id="meta-template" class="font-semibold text-[#132C46]">{{ $cv['template_name'] }}</dd>
                         </div>
                     </dl>
 
@@ -207,26 +222,120 @@
     <script>
         (function () {
             const btn = document.getElementById('copy-public-link-btn');
-            if (!btn) return;
+            if (btn) {
+                btn.addEventListener('click', async () => {
+                    const url = btn.getAttribute('data-copy-url') || window.location.href;
+                    const original = btn.textContent;
+                    try {
+                        await navigator.clipboard.writeText(url);
+                    } catch (_) {
+                        const input = document.createElement('input');
+                        input.value = url;
+                        document.body.appendChild(input);
+                        input.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(input);
+                    }
+                    btn.textContent = 'Tautan Berhasil Disalin';
+                    setTimeout(() => {
+                        btn.textContent = original;
+                    }, 1800);
+                });
+            }
 
-            btn.addEventListener('click', async () => {
-                const url = btn.getAttribute('data-copy-url') || window.location.href;
-                const original = btn.textContent;
+            const LIST_KEY = 'cv_builder_saved_list';
+            const currentSlug = {{ \Illuminate\Support\Js::from(strtolower(trim($slug))) }};
+            const TEMPLATE_NAMES = {
+                'ats-friendly': 'ATS Friendly A4',
+                corporate: 'Corporate A4',
+                modern: 'Modern A4',
+                academic: 'Academic A4',
+                executive: 'Executive A4',
+                minimalist: 'Minimalist A4',
+            };
+            const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+            function slugify(text) {
+                return String(text || '')
+                    .toLowerCase()
+                    .trim()
+                    .replace(/[^a-z0-9]+/g, '-')
+                    .replace(/^-+|-+$/g, '');
+            }
+
+            function formatShortDate(iso) {
+                if (!iso) return '-';
+                const d = new Date(iso);
+                if (Number.isNaN(d.getTime())) return String(iso);
+                return `${String(d.getDate()).padStart(2, '0')} ${MONTHS_ID[d.getMonth()] || ''} ${d.getFullYear()}`;
+            }
+
+            function hydratePublishedLocalCv() {
+                if (!window.CvPreviewRenderer || !currentSlug) return;
+                let savedList = [];
                 try {
-                    await navigator.clipboard.writeText(url);
+                    const raw = localStorage.getItem(LIST_KEY);
+                    const parsed = raw ? JSON.parse(raw) : [];
+                    savedList = Array.isArray(parsed) ? parsed : [];
                 } catch (_) {
-                    const input = document.createElement('input');
-                    input.value = url;
-                    document.body.appendChild(input);
-                    input.select();
-                    document.execCommand('copy');
-                    document.body.removeChild(input);
+                    return;
                 }
-                btn.textContent = 'Tautan Berhasil Disalin';
-                setTimeout(() => {
-                    btn.textContent = original;
-                }, 1800);
-            });
+
+                const match = savedList.find((item) => {
+                    if (!item || typeof item !== 'object') return false;
+                    if (String(item.status || '').toLowerCase() !== 'published') return false;
+                    const itemSlug = slugify(item.slug || item.title);
+                    return itemSlug === currentSlug || String(item.slug || '').trim().toLowerCase() === currentSlug;
+                });
+
+                if (!match) return;
+
+                const state = match.published_data || match.draft_data;
+                if (!state || !Array.isArray(state.sections)) return;
+
+                const articleEl = document.getElementById('public-cv-article');
+                if (!articleEl) return;
+
+                const sheetEl = document.createElement('div');
+                articleEl.classList.add('public-live-sheet');
+                articleEl.innerHTML = '';
+                articleEl.appendChild(sheetEl);
+                window.CvPreviewRenderer.renderInto(sheetEl, state);
+
+                const resolvedSlug = slugify(match.slug || match.title) || currentSlug;
+                const resolvedVersion = match.version || state.meta?.version || 'v1.0';
+                const resolvedTemplate = TEMPLATE_NAMES[state.template || match.template] || 'Corporate A4';
+                const resolvedUpdated = formatShortDate(match.published_at || match.updated_at);
+                const resolvedName = String(state.personal?.full_name || match.title || 'Public CV').trim();
+
+                document.title = `${resolvedName} — Public CV PortoCV`;
+
+                const displayUrlEl = document.getElementById('public-cv-display-url');
+                if (displayUrlEl) displayUrlEl.textContent = `portocv.id/cv/${resolvedSlug}`;
+
+                const badgeEl = document.getElementById('public-cv-version-badge');
+                if (badgeEl) badgeEl.textContent = `Snapshot Resmi ${resolvedVersion}`;
+
+                const metaVerEl = document.getElementById('meta-version');
+                if (metaVerEl) metaVerEl.textContent = resolvedVersion;
+
+                const metaUpdEl = document.getElementById('meta-updated');
+                if (metaUpdEl) metaUpdEl.textContent = resolvedUpdated;
+
+                const metaTplEl = document.getElementById('meta-template');
+                if (metaTplEl) metaTplEl.textContent = resolvedTemplate;
+
+                const pdfBtn = document.getElementById('public-cv-pdf-btn');
+                if (pdfBtn) {
+                    pdfBtn.setAttribute('href', '#cetak-pdf');
+                    pdfBtn.addEventListener('click', (event) => {
+                        event.preventDefault();
+                        window.print();
+                    });
+                }
+            }
+
+            hydratePublishedLocalCv();
         })();
     </script>
 </body>

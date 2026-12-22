@@ -1,7 +1,5 @@
 @extends('layouts.workspace', [
     'activeNav' => 'dashboard',
-    'displayName' => $displayName,
-    'roleLabel' => 'Registered User',
     'searchAction' => route('dashboard.user'),
     'searchPlaceholder' => 'Cari portofolio, CV, atau dokumen...',
     'searchValue' => $search,

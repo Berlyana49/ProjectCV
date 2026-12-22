@@ -20,9 +20,10 @@ class PortfolioUserResolver
         }
 
         if (app()->environment('local')) {
-            return User::query()->first() ?? User::query()->create([
+            return User::query()->where('role', 'user')->first() ?? User::query()->create([
                 'name' => 'Pengguna Demo',
                 'email' => 'demo@portocv.local',
+                'role' => 'user',
                 'password' => Hash::make(Str::random(32)),
             ]);
         }

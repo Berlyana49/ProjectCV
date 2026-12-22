@@ -1,6 +1,5 @@
 @extends('layouts.workspace', [
     'activeNav' => 'document-library',
-    'displayName' => $profile?->formatted_name ?: ($isPreviewSample ? 'Ir. Asep Surahmat, M.Kom.' : ($user->name ?? 'Registered User')),
     'searchAction' => route('document-library.index'),
     'searchPlaceholder' => 'Cari sertifikat, ijazah, surat tugas, atau HKI...',
     'searchValue' => $search,

@@ -1,11 +1,14 @@
 @php
-    $displayName = $displayName ?? ($profile?->formatted_name ?: ($user->name ?? 'Ir. Asep Surahmat, M.Kom.'));
-    $roleLabel = $roleLabel ?? 'Registered User';
+    $authUser = auth()->user();
+    $displayName = $authUser?->name ?? 'Guest';
+    $roleLabel = match ((string) ($authUser?->role ?? '')) {
+        'super_admin' => 'Super Administrator',
+        'user' => 'Registered User',
+        default => 'Guest',
+    };
     $brandTitle = $brandTitle ?? 'PortoCV';
     $brandSubtitle = $brandSubtitle ?? 'Portfolio & CV System';
     $brandHref = $brandHref ?? route('dashboard.user');
-    $footerName = $footerName ?? $displayName;
-    $footerSubtitle = $footerSubtitle ?? $roleLabel;
     $headerStatusBadge = $headerStatusBadge ?? null;
     $activeNav = $activeNav ?? '';
     $searchAction = $searchAction ?? url()->current();
@@ -19,7 +22,7 @@
         ['key' => 'cv-builder', 'label' => 'CV Builder', 'href' => route('cv.builder', ['new' => 1, 'step' => 1])],
         ['key' => 'cv-templates', 'label' => 'CV Templates', 'href' => route('cv.templates')],
         ['key' => 'document-library', 'label' => 'Document Library', 'href' => route('document-library.index')],
-        ['key' => 'published-cvs', 'label' => 'Published CVs', 'href' => route('cv.public', ['slug' => 'asep-surahmat-trainer'])],
+        ['key' => 'published-cvs', 'label' => 'Published CVs', 'href' => route('published-cvs.index')],
         ['key' => 'activity-history', 'label' => 'Activity History', 'href' => route('activity-history.index')],
         ['key' => 'settings', 'label' => 'Settings', 'href' => route('settings.index')],
     ];
@@ -82,45 +85,33 @@
                     </span>
                 @endif
             @endforeach
+            <div class="pt-3 mt-2 border-t border-white/10 space-y-2">
+                <div class="px-1">
+                    <p class="truncate text-[12px] font-semibold text-white">{{ $displayName }}</p>
+                    <p class="truncate text-[11px] text-[#8FA7C0]">{{ $roleLabel }}</p>
+                </div>
+                <form method="POST" action="{{ route('logout') }}">
+                    @csrf
+                    <button type="submit"
+                            class="w-full rounded-lg bg-white/10 px-3.5 py-2 text-left text-xs font-semibold text-[#D5E0EC] hover:bg-white/15 hover:text-white cursor-pointer">
+                        Keluar
+                    </button>
+                </form>
+            </div>
         </nav>
 
-        {{-- Desktop Left Sidebar --}}
-        <aside class="hidden lg:flex lg:w-[228px] lg:shrink-0 lg:flex-col lg:justify-between bg-[#132C46] text-white">
-            <div class="px-3.5 pt-6 pb-4">
-                <a href="{{ $brandHref }}" class="block px-2.5 pb-6">
-                    <p class="text-[20px] font-bold leading-tight tracking-tight text-white">{{ $brandTitle }}</p>
-                    <p class="mt-0.5 text-[11px] text-[#8FA7C0]">{{ $brandSubtitle }}</p>
-                </a>
-
-                <nav aria-label="Navigasi Utama PortoCV" class="space-y-1">
-                    @foreach ($navItems as $item)
-                        @php($isActive = $activeNav === $item['key'])
-                        @if ($isActive)
-                            <a href="{{ $item['href'] ?? '#' }}"
-                               aria-current="page"
-                               class="flex items-center rounded-md bg-[#2B77C5] px-3 py-2.5 text-[13px] font-semibold text-white shadow-xs">
-                                {{ $item['label'] }}
-                            </a>
-                        @elseif ($item['href'])
-                            <a href="{{ $item['href'] }}"
-                               class="flex items-center rounded-md px-3 py-2.5 text-[13px] font-medium text-[#DCE5EF] transition hover:bg-white/10 hover:text-white">
-                                {{ $item['label'] }}
-                            </a>
-                        @else
-                            <span class="flex items-center rounded-md px-3 py-2.5 text-[13px] font-medium text-[#9BB0C6] cursor-default select-none"
-                                  title="Modul sedang disiapkan">
-                                {{ $item['label'] }}
-                            </span>
-                        @endif
-                    @endforeach
-                </nav>
+        {{-- Desktop Left Sidebar (Unified PortoCV Component) --}}
+        <div class="hidden lg:flex lg:shrink-0">
+            <div class="sticky top-0 h-dvh">
+                @include('cv.partials.projectcv-sidebar', [
+                    'activeMenu' => $activeNav,
+                    'brandTitle' => $brandTitle,
+                    'brandSubtitle' => $brandSubtitle,
+                    'brandHref' => $brandHref,
+                    'sidebarLinks' => $navItems,
+                ])
             </div>
-
-            <div class="border-t border-white/10 px-6 py-5">
-                <p class="truncate text-[12px] font-semibold text-white">{{ $footerName }}</p>
-                <p class="mt-0.5 truncate text-[11px] text-[#8FA7C0]">{{ $footerSubtitle }}</p>
-            </div>
-        </aside>
+        </div>
 
         {{-- Right Workspace Area --}}
         <div class="flex-1 min-w-0 flex flex-col">

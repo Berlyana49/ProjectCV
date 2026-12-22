@@ -27,10 +27,7 @@ class DashboardController extends Controller
             }
         }
 
-        $displayName = $profile?->formatted_name ?: ($user?->name ?: 'Ir. Asep Surahmat, M.Kom.');
-        if ($displayName === 'Registered User' || $displayName === 'Pengguna Demo') {
-            $displayName = 'Ir. Asep Surahmat, M.Kom.';
-        }
+        $displayName = $request->user()?->name ?? 'Guest';
 
         $search = trim((string) $request->query('q', ''));
         $distribution = $this->portfolioDistribution();
@@ -81,8 +78,8 @@ class DashboardController extends Controller
         $recentUsers = $this->filterBySearch($this->recentUsers(), $search, ['name', 'email', 'role', 'status']);
 
         return view('dashboards.super-admin', [
-            'displayName' => 'Tim Administrator',
-            'displayEmail' => 'superadmin@portocv.id',
+            'displayName' => $request->user()?->name ?? 'Guest',
+            'displayEmail' => $request->user()?->email ?? '',
             'search' => $search,
             'stats' => [
                 [

@@ -247,6 +247,7 @@
 @endsection
 
 @push('scripts')
+    @include('cv.partials.cv-storage-script')
     <script>
         window.__CV_BUILDER_INIT__ = {{ \Illuminate\Support\Js::from([
             'cvMeta' => $cvMeta,
@@ -259,25 +260,27 @@
     <script>
         (function () {
             const init = window.__CV_BUILDER_INIT__;
+            const store = window.CvStorage;
             const state = init.builder;
 
-            const ACTIVE_DRAFT_KEY = 'cv_builder_active_draft';
+            const ACTIVE_DRAFT_KEY = store.ACTIVE_DRAFT_KEY;
             const urlParams = new URLSearchParams(window.location.search);
             const isNewMode = Boolean(init.cvMeta.is_new) || urlParams.get('new') === '1';
             const isResumeMode = !isNewMode && (Boolean(init.cvMeta.is_resume) || urlParams.get('resume') === '1');
+            const resumeId = urlParams.get('id') || init.cvMeta.resume_id || null;
             let restoredFromDraft = false;
 
-            // Lengkapi properti state agar mendukung 7 langkah & filter lanjutan tanpa mengubah controller
+            // Lengkapi properti state agar mendukung 7 langkah & filter lanjutan
             state.meta = {
-                id: isNewMode ? null : init.cvMeta.id,
+                id: isNewMode ? store.generateId('cv') : (resumeId || init.cvMeta.id || null),
                 title: isNewMode ? '' : (init.cvMeta.title ?? ''),
                 purpose: isNewMode ? '' : (init.cvMeta.purpose ?? ''),
                 language: 'Indonesia',
                 publicSlug: isNewMode ? '' : (init.cvMeta.public_slug ?? ''),
                 slugManual: isNewMode ? false : Boolean(init.cvMeta.public_slug),
-                version: init.cvMeta.version || 'v2.0',
-                status: init.cvMeta.status || 'draft',
-                statusLabel: init.cvMeta.status_label || 'Draft',
+                version: isNewMode ? 'v0.1' : (init.cvMeta.version || 'v0.1'),
+                status: isNewMode ? 'Draft' : store.normalizeStatus(init.cvMeta.status || 'Draft'),
+                statusLabel: isNewMode ? 'Draft' : store.normalizeStatus(init.cvMeta.status_label || init.cvMeta.status || 'Draft'),
                 isNew: isNewMode,
             };
 
@@ -300,17 +303,61 @@
                 paperSize: 'a4',
             };
 
-            state.snapshots = isNewMode ? [] : [
-                { version: 'v2.0', time: 'Hari ini, 10:15', note: 'Versi publikasi aktif' },
-                { version: 'v1.9', time: 'Kemarin, 16:40', note: 'Pembaruan Training Experience' },
-            ];
+            state.published_data = null;
+            state.published_at = null;
+            state.snapshots = isNewMode ? [] : [];
+
+            function hydrateFromDraftObject(draft, savedRecord = null) {
+                restoredFromDraft = true;
+                if (draft.template) state.template = draft.template;
+                if (draft.active_section) state.active_section = draft.active_section;
+
+                const draftMeta = draft.meta || {};
+                const resolvedStatus = store.normalizeStatus(savedRecord?.status || draftMeta.status || state.meta.status);
+                state.meta = {
+                    ...state.meta,
+                    ...draftMeta,
+                    id: savedRecord?.id || draftMeta.id || state.meta.id || store.generateId('cv'),
+                    title: draftMeta.title ?? savedRecord?.title ?? '',
+                    publicSlug: draftMeta.publicSlug ?? savedRecord?.slug ?? '',
+                    version: savedRecord?.version || draftMeta.version || state.meta.version || 'v0.1',
+                    status: resolvedStatus,
+                    statusLabel: resolvedStatus,
+                    isNew: savedRecord ? false : Boolean(draftMeta.isNew),
+                };
+
+                state.style = {
+                    ...state.style,
+                    ...(draft.style || {}),
+                };
+                state.personal = {
+                    full_name: '',
+                    initials: '',
+                    headline: '',
+                    email: '',
+                    phone: '',
+                    location: '',
+                    portfolio_url: '',
+                    ...(draft.personal || {}),
+                };
+                state.summary = draft.summary ?? '';
+                if (Array.isArray(draft.sections)) {
+                    state.sections = draft.sections;
+                }
+                state.snapshots = Array.isArray(savedRecord?.snapshots)
+                    ? store.clone(savedRecord.snapshots)
+                    : (Array.isArray(draft.snapshots) ? store.clone(draft.snapshots) : []);
+                state.published_data = savedRecord?.published_data
+                    ? store.clone(savedRecord.published_data)
+                    : null;
+                state.published_at = savedRecord?.published_at ?? null;
+                state.step = urlParams.has('step')
+                    ? (init.activeStep || 1)
+                    : Math.max(1, Math.min(7, Number(draft.step || init.activeStep || 1)));
+            }
 
             if (isNewMode) {
-                try {
-                    localStorage.removeItem(ACTIVE_DRAFT_KEY);
-                } catch (e) {
-                    // Abaikan jika localStorage dibatasi
-                }
+                store.clearActiveDraft();
                 state.personal = {
                     full_name: '',
                     initials: '',
@@ -329,47 +376,35 @@
                     });
                 });
             } else if (isResumeMode) {
-                try {
-                    const rawDraft = localStorage.getItem(ACTIVE_DRAFT_KEY);
-                    if (rawDraft) {
-                        const parsed = JSON.parse(rawDraft);
-                        if (parsed && Array.isArray(parsed.sections)) {
-                            restoredFromDraft = true;
-                            if (parsed.template) state.template = parsed.template;
-                            if (parsed.active_section) state.active_section = parsed.active_section;
-                            state.meta = {
-                                ...state.meta,
-                                ...(parsed.meta || {}),
-                                isNew: Boolean(parsed.meta?.isNew),
-                            };
-                            state.style = {
-                                ...state.style,
-                                ...(parsed.style || {}),
-                            };
-                            state.personal = {
-                                full_name: '',
-                                initials: '',
-                                headline: '',
-                                email: '',
-                                phone: '',
-                                location: '',
-                                portfolio_url: '',
-                                ...(parsed.personal || {}),
-                            };
-                            state.summary = parsed.summary ?? '';
-                            state.sections = parsed.sections;
-                            state.snapshots = Array.isArray(parsed.snapshots) ? parsed.snapshots : [];
-                            state.step = urlParams.has('step')
-                                ? (init.activeStep || 1)
-                                : Math.max(1, Math.min(7, Number(parsed.step || init.activeStep || 1)));
+                const savedRecord = resumeId ? store.findById(resumeId) : null;
+                if (savedRecord && savedRecord.draft_data) {
+                    hydrateFromDraftObject(savedRecord.draft_data, savedRecord);
+                } else {
+                    try {
+                        const rawDraft = localStorage.getItem(ACTIVE_DRAFT_KEY);
+                        if (rawDraft) {
+                            const parsed = JSON.parse(rawDraft);
+                            if (parsed && Array.isArray(parsed.sections)) {
+                                const linkedSaved = parsed.meta?.id ? store.findById(parsed.meta.id) : null;
+                                hydrateFromDraftObject(parsed, linkedSaved);
+                            }
                         }
+                    } catch (e) {
+                        // Abaikan jika localStorage tidak tersedia atau rusak
                     }
-                } catch (e) {
-                    // Abaikan jika localStorage tidak tersedia atau rusak
+                }
+            } else {
+                // Mode edit CV dummy dari My CVs (/cv/builder?cv=2)
+                const numericSaved = state.meta.id ? store.findById(state.meta.id) : null;
+                if (numericSaved && numericSaved.draft_data) {
+                    hydrateFromDraftObject(numericSaved.draft_data, numericSaved);
+                } else {
+                    state.snapshots = [
+                        { snapshot_id: 'dummy_v20', version: 'v2.0', created_at: null, time: 'Hari ini, 10:15', note: 'Versi publikasi aktif' },
+                        { snapshot_id: 'dummy_v19', version: 'v1.9', created_at: null, time: 'Kemarin, 16:40', note: 'Pembaruan Training Experience' },
+                    ];
                 }
             }
-
-            const previewKey = ACTIVE_DRAFT_KEY;
 
             if (!isNewMode && !isResumeMode && !restoredFromDraft) {
                 state.personal.phone = state.personal.phone || '+62 812-3456-7890';
@@ -422,7 +457,63 @@
                 return String(state.meta.title || '').trim() !== '' && String(state.meta.purpose || '').trim() !== '';
             }
 
-            function saveStateForFullPreview() {
+            function hasCurrentUnpublishedChanges() {
+                return store.hasUnpublishedChanges({
+                    status: state.meta.status,
+                    draft_data: store.buildDraftPayload(state),
+                    published_data: state.published_data,
+                });
+            }
+
+            function updateStatusIndicators(saving = false) {
+                const statusLabel = store.normalizeStatus(state.meta.status);
+                const unpublished = hasCurrentUnpublishedChanges();
+                const badgeEl = els.autosave;
+                const publishTopBtn = document.getElementById('btn-publish');
+
+                if (badgeEl) {
+                    badgeEl.classList.remove(
+                        'border-indigo-200', 'bg-indigo-50', 'text-indigo-700',
+                        'border-amber-200', 'bg-amber-50', 'text-amber-800',
+                        'border-slate-200', 'bg-[#E3F4E6]', 'text-[#2F7A3D]'
+                    );
+                    if (saving) {
+                        badgeEl.textContent = `${statusLabel} · Menyimpan...`;
+                        badgeEl.classList.add('border-indigo-200', 'bg-indigo-50', 'text-indigo-700');
+                    } else if (unpublished) {
+                        badgeEl.textContent = 'Published · Ada perubahan belum dipublikasikan';
+                        badgeEl.classList.add('border-amber-200', 'bg-amber-50', 'text-amber-800');
+                    } else if (statusLabel === 'Published') {
+                        badgeEl.textContent = `Published (${state.meta.version}) · Versi aktif`;
+                        badgeEl.classList.add('border-slate-200', 'bg-[#E3F4E6]', 'text-[#2F7A3D]');
+                    } else if (statusLabel === 'Archived') {
+                        badgeEl.textContent = `Arsip (${state.meta.version}) · Non-publik`;
+                        badgeEl.classList.add('border-amber-200', 'bg-amber-50', 'text-amber-800');
+                    } else {
+                        badgeEl.textContent = `${statusLabel} · Auto-save`;
+                        badgeEl.classList.add('border-indigo-200', 'bg-indigo-50', 'text-indigo-700');
+                    }
+                }
+
+                if (publishTopBtn) {
+                    publishTopBtn.textContent = unpublished ? 'Republish CV' : 'Publish CV';
+                }
+            }
+
+            function saveStateForFullPreview(syncList = false) {
+                if (syncList === true) {
+                    const saved = store.upsertFromBuilder(state, { mode: 'autosave' });
+                    if (saved) {
+                        state.meta.id = saved.id;
+                        state.meta.version = saved.version;
+                        state.meta.status = saved.status;
+                        state.meta.statusLabel = saved.status;
+                        state.snapshots = saved.snapshots;
+                        state.published_data = saved.published_data;
+                        state.published_at = saved.published_at;
+                    }
+                }
+
                 try {
                     localStorage.setItem(ACTIVE_DRAFT_KEY, JSON.stringify({
                         step: state.step,
@@ -438,18 +529,20 @@
                 } catch (e) {
                     // Abaikan jika storage dibatasi
                 }
-                const fullUrl = `${init.previewBaseUrl}/${state.template}?cv=${encodeURIComponent(state.meta.id ?? 'new')}&previewKey=${encodeURIComponent(ACTIVE_DRAFT_KEY)}`;
-                els.openFullPreview.href = fullUrl;
-                els.exportBtn.dataset.exportUrl = fullUrl;
+
+                const idParam = encodeURIComponent(state.meta.id || 'new');
+                const fullUrl = `${init.previewBaseUrl}/${state.template}?id=${idParam}&cv=${idParam}&previewKey=${encodeURIComponent(ACTIVE_DRAFT_KEY)}`;
+                if (els.openFullPreview) els.openFullPreview.href = fullUrl;
+                if (els.exportBtn) els.exportBtn.dataset.exportUrl = fullUrl;
             }
 
             let autosaveTimer;
             function markDirty() {
-                saveStateForFullPreview();
-                els.autosave.textContent = `${state.meta.statusLabel} · Menyimpan...`;
+                saveStateForFullPreview(true);
+                updateStatusIndicators(true);
                 clearTimeout(autosaveTimer);
                 autosaveTimer = setTimeout(() => {
-                    els.autosave.textContent = `${state.meta.statusLabel} · Auto-save`;
+                    updateStatusIndicators(false);
                 }, 650);
             }
 
@@ -970,9 +1063,12 @@
                             ? `<p class="mt-2 text-xs text-slate-500">Belum ada snapshot tersimpan untuk CV ini.</p>`
                             : `<ul class="mt-2.5 divide-y divide-slate-100 text-xs">
                                 ${state.snapshots.map((snap) => `
-                                    <li class="flex items-center justify-between py-2">
-                                        <span><strong class="text-slate-900">${esc(snap.version)}</strong> — ${esc(snap.note)}</span>
-                                        <span class="text-slate-400">${esc(snap.time)}</span>
+                                    <li class="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                                        <div class="min-w-0">
+                                            <p><strong class="text-slate-900">${esc(snap.version)}</strong> — ${esc(snap.note || 'Snapshot tersimpan')}</p>
+                                            <p class="mt-0.5 text-[11px] text-slate-400">${esc(snap.created_at ? store.formatDateTime(snap.created_at) : (snap.time || '-'))}</p>
+                                        </div>
+                                        ${snap.data ? `<button type="button" data-restore-snapshot="${esc(snap.snapshot_id)}" class="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer">Pulihkan Versi Ini</button>` : ''}
                                     </li>`).join('')}
                             </ul>`}
                     </div>`;
@@ -1042,12 +1138,10 @@
                 if (els.topbarTitle) {
                     els.topbarTitle.textContent = String(state.meta.title || '').trim() || 'CV Baru (Belum Dinamai)';
                 }
-                if (els.autosave) {
-                    els.autosave.textContent = `${state.meta.statusLabel} · Auto-save`;
-                }
                 if (els.templateSelect) {
                     els.templateSelect.value = state.template;
                 }
+                updateStatusIndicators(false);
                 renderMobileTabs();
                 renderStepper();
                 renderEditor();
@@ -1068,23 +1162,39 @@
             }
 
             function triggerSnapshot() {
-                const nextNum = state.snapshots.length + 1;
-                state.snapshots.unshift({
-                    version: `v2.${nextNum}`,
-                    time: 'Baru saja',
-                    note: `Snapshot manual (${state.meta.title})`,
-                });
-                saveStateForFullPreview();
-                window.cvToast(`Snapshot ${state.snapshots[0].version} tersimpan (dummy).`);
+                const saved = store.upsertFromBuilder(state, { mode: 'snapshot' });
+                if (saved) {
+                    state.meta.id = saved.id;
+                    state.meta.version = saved.version;
+                    state.meta.status = saved.status;
+                    state.meta.statusLabel = saved.status;
+                    state.snapshots = saved.snapshots;
+                    state.published_data = saved.published_data;
+                    state.published_at = saved.published_at;
+                    state.meta.isNew = false;
+                }
+                saveStateForFullPreview(false);
+                updateStatusIndicators(false);
+                window.cvToast(`Snapshot ${state.meta.version} tersimpan.`);
                 if (state.step === 7) renderEditor();
             }
 
             function triggerPublish() {
-                state.meta.status = 'published';
-                state.meta.statusLabel = 'Published';
-                els.autosave.textContent = 'Published · Tautan aktif';
-                saveStateForFullPreview();
-                window.cvToast(`CV dipublikasikan ke portocv.id/cv/${state.meta.publicSlug || 'draft-cv'} (dummy).`);
+                const saved = store.upsertFromBuilder(state, { mode: 'publish' });
+                if (saved) {
+                    state.meta.id = saved.id;
+                    state.meta.version = saved.version;
+                    state.meta.status = 'Published';
+                    state.meta.statusLabel = 'Published';
+                    state.meta.isNew = false;
+                    state.snapshots = saved.snapshots;
+                    state.published_data = saved.published_data;
+                    state.published_at = saved.published_at;
+                }
+                saveStateForFullPreview(false);
+                updateStatusIndicators(false);
+                window.cvToast(`CV dipublikasikan (${state.meta.version}) ke portocv.id/cv/${state.meta.publicSlug || store.slugify(state.meta.title)}.`);
+                if (state.step === 7) renderEditor();
             }
 
             function setTemplate(slug) {
@@ -1226,6 +1336,14 @@
                     triggerPublish();
                 } else if (btn.dataset.action === 'export') {
                     window.print();
+                } else if (btn.dataset.restoreSnapshot) {
+                    const result = store.restoreSnapshot(state.meta.id, btn.dataset.restoreSnapshot);
+                    if (result?.item?.draft_data) {
+                        hydrateFromDraftObject(result.item.draft_data, result.item);
+                        saveStateForFullPreview(false);
+                        renderAll();
+                        window.cvToast(`Versi ${result.snapshot.version} dipulihkan ke draft aktif.`);
+                    }
                 }
             });
 
@@ -1369,8 +1487,8 @@
             });
 
             els.templateSelect.addEventListener('change', () => setTemplate(els.templateSelect.value));
-            els.openFullPreview.addEventListener('pointerdown', saveStateForFullPreview);
-            els.openFullPreview.addEventListener('click', saveStateForFullPreview);
+            els.openFullPreview.addEventListener('pointerdown', () => saveStateForFullPreview(true));
+            els.openFullPreview.addEventListener('click', () => saveStateForFullPreview(true));
             document.getElementById('btn-snapshot').addEventListener('click', triggerSnapshot);
             document.getElementById('btn-publish').addEventListener('click', triggerPublish);
             els.exportBtn.addEventListener('click', () => window.print());
@@ -1379,8 +1497,8 @@
             document.getElementById('open-app-sidebar')?.addEventListener('click', () => appDrawer?.classList.remove('hidden'));
             appDrawer?.querySelector('[data-close-app-sidebar]')?.addEventListener('click', () => appDrawer.classList.add('hidden'));
 
-            window.addEventListener('pagehide', saveStateForFullPreview);
-            window.addEventListener('beforeunload', saveStateForFullPreview);
+            window.addEventListener('pagehide', () => saveStateForFullPreview(false));
+            window.addEventListener('beforeunload', () => saveStateForFullPreview(false));
             window.addEventListener('resize', renderPreview);
             renderAll();
         })();

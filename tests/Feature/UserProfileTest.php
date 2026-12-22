@@ -17,13 +17,13 @@ class UserProfileTest extends TestCase
 
     public function test_unauthenticated_user_cannot_access_profile_outside_local(): void
     {
-        $this->get('/master-portfolio/profile')->assertStatus(401);
+        $this->get('/master-portfolio/profile')->assertRedirect(route('login'));
 
         $this->put('/master-portfolio/profile', [
             'full_name' => 'Asep Surahmat',
             'profession' => 'IT Trainer',
             'email' => 'asep@example.com',
-        ])->assertStatus(403);
+        ])->assertRedirect(route('login'));
     }
 
     public function test_authenticated_user_can_view_and_save_personal_profile(): void

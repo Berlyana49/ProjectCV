@@ -2,13 +2,37 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class CvBuilderPagesTest extends TestCase
 {
+    use RefreshDatabase;
+
+    private function actingAsUser(array $overrides = []): self
+    {
+        $user = User::factory()->create(array_merge([
+            'name' => 'Nadia User',
+            'role' => 'user',
+        ], $overrides));
+
+        return $this->actingAs($user);
+    }
+
+    private function actingAsAdmin(array $overrides = []): self
+    {
+        $admin = User::factory()->create(array_merge([
+            'name' => 'Admin PortoCV',
+            'role' => 'super_admin',
+        ], $overrides));
+
+        return $this->actingAs($admin);
+    }
+
     public function test_my_cvs_page_renders_stats_flow_and_table(): void
     {
-        $response = $this->get('/cv/my-cvs');
+        $response = $this->actingAsUser()->get('/cv/my-cvs');
 
         $response->assertOk()
             ->assertViewIs('cv.my-cvs')
@@ -28,16 +52,25 @@ class CvBuilderPagesTest extends TestCase
             ->assertSee('Portfolio &amp; CV System', false)
             ->assertSee('Document Library')
             ->assertSee('Published CVs')
+            ->assertSee(route('published-cvs.index'))
             ->assertSee('Activity History')
             ->assertSee('Settings')
             ->assertSee('Registered User')
-            ->assertSee('Admin User')
+            ->assertSee('Nadia User')
+            ->assertSee('cv_builder_saved_list')
+            ->assertSee('modal-rename-cv')
+            ->assertSee('modal-snapshots-cv')
+            ->assertSee('modal-delete-cv')
+            ->assertSee('data-stat="total"', false)
+            ->assertSee('data-stat="published"', false)
+            ->assertSee('data-stat="draft"', false)
+            ->assertSee('data-stat="snapshots"', false)
             ->assertSee(route('cv.builder', ['new' => 1, 'step' => 1]));
     }
 
     public function test_builder_page_renders_two_panel_layout(): void
     {
-        $response = $this->get('/cv/builder');
+        $response = $this->actingAsUser()->get('/cv/builder');
 
         $response->assertOk()
             ->assertViewIs('cv.builder')
@@ -47,10 +80,11 @@ class CvBuilderPagesTest extends TestCase
             ->assertSee('Portfolio &amp; CV System', false)
             ->assertSee('Document Library')
             ->assertSee('Published CVs')
+            ->assertSee(route('published-cvs.index'))
             ->assertSee('Activity History')
             ->assertSee('Settings')
             ->assertSee('Registered User')
-            ->assertSee('Admin User')
+            ->assertSee('Nadia User')
             ->assertSee('CV Professional Trainer')
             ->assertSee('1. Create New CV')
             ->assertSee('2. Personal Information')
@@ -70,21 +104,21 @@ class CvBuilderPagesTest extends TestCase
 
     public function test_builder_falls_back_to_default_cv_and_template_for_invalid_query(): void
     {
-        $this->get('/cv/builder?cv=999&template=tidak-ada')
+        $this->actingAsUser()->get('/cv/builder?cv=999&template=tidak-ada')
             ->assertOk()
             ->assertSee('CV Professional Trainer');
     }
 
     public function test_builder_accepts_cv_and_template_query(): void
     {
-        $this->get('/cv/builder?cv=3&template=modern')
+        $this->actingAsUser()->get('/cv/builder?cv=3&template=modern')
             ->assertOk()
             ->assertSee('CV Technopreneur');
     }
 
     public function test_builder_new_cv_mode_starts_at_step_one_with_empty_personal_data(): void
     {
-        $this->get('/cv/builder?new=1&step=5&template=t2')
+        $this->actingAsUser()->get('/cv/builder?new=1&step=5&template=t2')
             ->assertOk()
             ->assertViewIs('cv.builder')
             ->assertViewHas('activeStep', 1)
@@ -107,13 +141,13 @@ class CvBuilderPagesTest extends TestCase
 
     public function test_templates_gallery_displays_all_six_master_templates(): void
     {
-        $this->get('/cv/templates')
+        $this->actingAsUser()->get('/cv/templates')
             ->assertOk()
             ->assertViewIs('cv.templates')
             ->assertSee('PortoCV')
             ->assertSee('Document Library')
             ->assertSee('Registered User')
-            ->assertSee('Admin User')
+            ->assertSee('Nadia User')
             ->assertSee('Galeri Template CV (6 Master A4)')
             ->assertSee('T1 - ATS Friendly')
             ->assertSee('T2 - Corporate')
@@ -126,7 +160,7 @@ class CvBuilderPagesTest extends TestCase
 
     public function test_dashboards_render_portocv_overview_and_search_filters(): void
     {
-        $this->get('/dashboard/user')
+        $this->actingAsUser()->get('/dashboard/user')
             ->assertOk()
             ->assertSee('PortoCV')
             ->assertSee('Portfolio Overview')
@@ -136,12 +170,12 @@ class CvBuilderPagesTest extends TestCase
             ->assertSee('CV Akademik 2026')
             ->assertSee('Aktivitas Terbaru');
 
-        $this->get('/dashboard/user?q=Technopreneur')
+        $this->actingAsUser()->get('/dashboard/user?q=Technopreneur')
             ->assertOk()
             ->assertSee('CV Technopreneur')
             ->assertDontSee('CV Akademik 2026');
 
-        $this->get('/dashboard/super-admin')
+        $this->actingAsAdmin()->get('/dashboard/super-admin')
             ->assertOk()
             ->assertSee('PortoCV Admin')
             ->assertSee('Dashboard Super Administrator')
@@ -151,7 +185,7 @@ class CvBuilderPagesTest extends TestCase
             ->assertSee('Penyimpanan &amp; Backup Sistem', false)
             ->assertSee('Ir. Asep Surahmat, M.Kom.');
 
-        $this->get('/dashboard/super-admin?q=Nadia')
+        $this->actingAsAdmin()->get('/dashboard/super-admin?q=Nadia')
             ->assertOk()
             ->assertSee('Dr. Nadia Kusuma, M.T.')
             ->assertDontSee('Budi Santoso, M.B.A.');
@@ -159,7 +193,7 @@ class CvBuilderPagesTest extends TestCase
 
     public function test_full_preview_route_with_preview_key_renders_synced_view(): void
     {
-        $this->get('/cv/preview/corporate?cv=new&previewKey=cv_builder_active_draft')
+        $this->actingAsUser()->get('/cv/preview/corporate?cv=new&previewKey=cv_builder_active_draft')
             ->assertOk()
             ->assertViewIs('cv.full-preview')
             ->assertSee('Kembali ke CV Builder')
@@ -170,11 +204,29 @@ class CvBuilderPagesTest extends TestCase
 
     public function test_builder_resume_mode_does_not_inject_dummy_user_data(): void
     {
-        $this->get('/cv/builder?resume=1&template=corporate')
+        $this->actingAsUser()->get('/cv/builder?resume=1&template=corporate')
             ->assertOk()
             ->assertViewIs('cv.builder')
             ->assertViewHas('cvMeta', fn (array $meta): bool => $meta['is_resume'] === true && $meta['is_new'] === false && $meta['title'] === '')
             ->assertSee('cv_builder_active_draft')
+            ->assertSee('cv_builder_saved_list')
+            ->assertDontSee('Ir. Asep Surahmat');
+
+        $this->actingAsUser()->get('/cv/builder?resume=1&id=cv_12345_test')
+            ->assertOk()
+            ->assertViewIs('cv.builder')
+            ->assertViewHas('cvMeta', fn (array $meta): bool => $meta['is_resume'] === true && $meta['resume_id'] === 'cv_12345_test')
+            ->assertDontSee('Ir. Asep Surahmat');
+    }
+
+    public function test_full_preview_supports_saved_id_and_published_mode_without_dummy_leak(): void
+    {
+        $this->actingAsUser()->get('/cv/preview/corporate?id=cv_12345_test&mode=published')
+            ->assertOk()
+            ->assertViewIs('cv.full-preview')
+            ->assertViewHas('previewId', 'cv_12345_test')
+            ->assertViewHas('previewMode', 'published')
+            ->assertSee('cv_builder_saved_list')
             ->assertDontSee('Ir. Asep Surahmat');
     }
 
@@ -189,6 +241,12 @@ class CvBuilderPagesTest extends TestCase
             ->assertRedirect(route('login'));
 
         $this->get('/dashboard')
+            ->assertRedirect(route('login'));
+
+        $this->actingAsUser()->get('/dashboard')
             ->assertRedirect(route('dashboard.user'));
+
+        $this->actingAsAdmin()->get('/dashboard')
+            ->assertRedirect(route('dashboard.super-admin'));
     }
 }
