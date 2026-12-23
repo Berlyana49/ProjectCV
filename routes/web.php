@@ -114,8 +114,26 @@ Route::middleware(['auth', 'role:super_admin'])->group(function () {
         Route::put('/templates/{slug}', [AdminController::class, 'updateTemplate'])->name('templates.update');
         Route::get('/templates/{template}/preview', [AdminController::class, 'previewTemplate'])->name('templates.preview');
 
+<<<<<<< HEAD
         Route::get('/settings', [AdminController::class, 'settings'])->name('settings');
         Route::put('/settings', [AdminController::class, 'updateSettings'])->name('settings.update');
+=======
+// Halaman Public Visitor & Published CV
+Route::get('/visitor', [PublicCvController::class, 'visitorAccess'])
+    ->name('public.visitor');
+Route::post('/visitor/open', [PublicCvController::class, 'openFromInput'])
+    ->name('public.visitor.open');
+Route::get('/directory', [PublicCvController::class, 'directory'])
+    ->name('public.directory');
+Route::get('/cv/public/{slug}/pdf', [PublicCvController::class, 'downloadPdf'])
+    ->name('cv.public.pdf');
+Route::get('/cv/preview/{template}', [CvBuilderController::class, 'previewTemplate'])
+    ->name('cv.preview');
+Route::get('/p/{slug}', [PublicCvController::class, 'show'])
+    ->name('cv.public.short');
+Route::get('/cv/{slug}', [PublicCvController::class, 'show'])
+    ->name('cv.public');
+>>>>>>> 1e6dfa5 (test)
 
         Route::get('/activity-logs', [AdminController::class, 'activityLogs'])->name('activity-logs');
         Route::get('/activity-logs/export-csv', [AdminController::class, 'exportActivityLogs'])->name('activity-logs.export');

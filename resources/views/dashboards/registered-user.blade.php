@@ -51,7 +51,7 @@
             @endforeach
         </div>
 
-        <div class="mt-7">
+        <div class="mt-6 border-t border-[#EEF2F6] pt-5">
             <h3 class="text-[12.5px] font-bold text-[#132C46]">Quick Actions</h3>
             <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <a href="{{ route('master-portfolio.index') }}"

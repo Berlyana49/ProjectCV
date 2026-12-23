@@ -11,6 +11,7 @@ use Illuminate\View\View;
 class PublicCvController extends Controller
 {
     /**
+<<<<<<< HEAD
      * Reserved path segments that are never valid CV slugs on their own.
      *
      * @var list<string>
@@ -53,10 +54,30 @@ class PublicCvController extends Controller
         return view('cv.public-portal', [
             'samplePublicCvs' => $this->defaultPublishedDirectory(),
             'prefillQuery' => trim((string) $request->query('q', '')),
+=======
+     * Render the Public Visitor access page (open CV by URL or code).
+     */
+    public function visitorAccess(): View
+    {
+        return view('public.visitor-access', [
+            'sampleLinks' => [
+                [
+                    'title' => 'CV Akademik 2026 — Ir. Asep Surahmat, M.Kom.',
+                    'url_label' => 'portocv.id/cv/asep-surahmat-akademik',
+                    'slug' => 'asep-surahmat-akademik',
+                ],
+                [
+                    'title' => 'CV IT Trainer — Ir. Asep Surahmat, M.Kom.',
+                    'url_label' => 'portocv.id/cv/asep-surahmat-trainer',
+                    'slug' => 'asep-surahmat-trainer',
+                ],
+            ],
+>>>>>>> 1e6dfa5 (test)
         ]);
     }
 
     /**
+<<<<<<< HEAD
      * Parse any pasted URL, prefixed path, or bare slug and redirect to /cv/{slug}.
      */
     public function openByQuery(Request $request): RedirectResponse
@@ -135,6 +156,82 @@ class PublicCvController extends Controller
         }
 
         return $candidate;
+=======
+     * Resolve a pasted public CV URL or slug code and redirect to its snapshot page.
+     */
+    public function openFromInput(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'target' => ['required', 'string', 'max:255'],
+        ], [
+            'target.required' => 'Masukkan tautan atau kode CV publik terlebih dahulu.',
+        ]);
+
+        $raw = trim($validated['target']);
+        $path = parse_url(str_contains($raw, '://') ? $raw : 'https://placeholder.local/'.ltrim($raw, '/'), PHP_URL_PATH);
+        $segments = array_values(array_filter(explode('/', (string) $path)));
+        $slug = end($segments) ?: '';
+        $safeSlug = str($slug)->slug()->value();
+
+        if ($safeSlug === '') {
+            return back()
+                ->withInput()
+                ->withErrors(['target' => 'Format tautan atau kode CV publik tidak valid.']);
+        }
+
+        return redirect()->route('cv.public', ['slug' => $safeSlug]);
+    }
+
+    /**
+     * Render the Public Visitor Directory of published professional profiles.
+     */
+    public function directory(Request $request): View
+    {
+        $search = trim((string) $request->query('q', ''));
+        $activeCategory = strtolower(trim((string) $request->query('category', 'all')));
+
+        $filters = [
+            ['key' => 'all', 'label' => 'Semua (142)'],
+            ['key' => 'akademik', 'label' => 'Akademik'],
+            ['key' => 'it-trainer', 'label' => 'IT Trainer'],
+            ['key' => 'technopreneur', 'label' => 'Technopreneur'],
+            ['key' => 'it-governance', 'label' => 'IT Governance'],
+        ];
+
+        $validFilterKeys = array_column($filters, 'key');
+        if (! in_array($activeCategory, $validFilterKeys, true)) {
+            $activeCategory = 'all';
+        }
+
+        $allProfiles = $this->directoryProfiles();
+
+        $profiles = array_values(array_filter($allProfiles, function (array $profile) use ($search, $activeCategory): bool {
+            if ($activeCategory !== 'all' && ! in_array($activeCategory, $profile['categories'], true)) {
+                return false;
+            }
+
+            if ($search === '') {
+                return true;
+            }
+
+            $haystack = mb_strtolower(implode(' ', [
+                $profile['name'],
+                $profile['role'],
+                $profile['bio'],
+                implode(' ', $profile['tags']),
+            ]));
+
+            return str_contains($haystack, mb_strtolower($search));
+        }));
+
+        return view('public.directory', [
+            'search' => $search,
+            'activeCategory' => $activeCategory,
+            'filters' => $filters,
+            'profiles' => $profiles,
+            'totalPublicCvs' => 142,
+        ]);
+>>>>>>> 1e6dfa5 (test)
     }
 
     /**
@@ -223,6 +320,60 @@ class PublicCvController extends Controller
      *     attachments: list<array{name: string, size: string}>,
      * }
      */
+    /**
+     * Featured profiles displayed on the Public Visitor Directory page.
+     *
+     * @return list<array{
+     *     initials: string,
+     *     name: string,
+     *     role: string,
+     *     bio: string,
+     *     metrics: string,
+     *     tags: list<string>,
+     *     categories: list<string>,
+     *     slug: string,
+     *     is_primary: bool,
+     * }>
+     */
+    private function directoryProfiles(): array
+    {
+        return [
+            [
+                'initials' => 'AS',
+                'name' => 'Ir. Asep Surahmat, M.Kom.',
+                'role' => 'Dosen & Professional IT Trainer',
+                'bio' => 'Pengajar, peneliti, dan pelatih korporat dengan fokus IT Governance, kecerdasan buatan, dan manajemen proyek TI.',
+                'metrics' => '128 Portofolio · 3 CV Publik · 15 Sertifikasi',
+                'tags' => ['Akademik', 'IT Governance', 'AI'],
+                'categories' => ['akademik', 'it-trainer', 'it-governance'],
+                'slug' => 'asep-surahmat-trainer',
+                'is_primary' => true,
+            ],
+            [
+                'initials' => 'NK',
+                'name' => 'Dr. Nadia Kusuma, M.T.',
+                'role' => 'Peneliti Keamanan Siber',
+                'bio' => 'Peneliti dan auditor keamanan informasi dengan pengalaman implementasi ISO 27001 dan publikasi jurnal terindeks Scopus.',
+                'metrics' => '94 Portofolio · 2 CV Publik · 11 Sertifikasi',
+                'tags' => ['Cyber Security', 'Publikasi'],
+                'categories' => ['akademik', 'it-governance'],
+                'slug' => 'nadia-kusuma-cyber',
+                'is_primary' => false,
+            ],
+            [
+                'initials' => 'BS',
+                'name' => 'Budi Santoso, M.B.A.',
+                'role' => 'Technopreneur & Konsultan TI',
+                'bio' => 'Pendiri perusahaan produk digital dan konsultan transformasi sistem informasi enterprise di sektor manufaktur dan energi.',
+                'metrics' => '62 Portofolio · 2 CV Publik · 8 Sertifikasi',
+                'tags' => ['Technopreneur', 'Proyek'],
+                'categories' => ['technopreneur'],
+                'slug' => 'budi-santoso-technopreneur',
+                'is_primary' => false,
+            ],
+        ];
+    }
+
     private function snapshotForSlug(string $slug): array
     {
         $cleanSlug = trim($slug) !== '' ? trim($slug) : 'asep-surahmat-trainer';
@@ -314,7 +465,92 @@ class PublicCvController extends Controller
 
         $prettyTitle = str($cleanSlug)->replace(['-', '_'], ' ')->title()->value();
 
-        return [
+        $presets = [
+            'asep-surahmat-akademik' => [
+                'version' => 'v1.2',
+                'template_name' => 'Academic A4',
+                'full_name' => 'Ir. Asep Surahmat, M.Kom.',
+                'headline' => 'LECTURER & RESEARCHER',
+                'summary' => 'Akademisi dan peneliti bidang kecerdasan buatan, tata kelola TI, dan keamanan informasi dengan fokus pengajaran perguruan tinggi, riset terapan, dan publikasi ilmiah.',
+                'experiences' => [
+                    [
+                        'title' => 'Leveraging AI in Disaster Management',
+                        'detail' => 'Scientific Publication · Penelitian penerapan kecerdasan buatan untuk mitigasi dan respons bencana.',
+                        'year' => '2026',
+                    ],
+                    [
+                        'title' => 'Manajemen Keamanan Informasi',
+                        'detail' => 'Teaching Experience · Dosen pengampu mata kuliah S1 Teknik Informatika.',
+                        'year' => '2025',
+                    ],
+                ],
+                'certifications_education' => [
+                    'Magister Ilmu Komputer (M.Kom.) Universitas Indonesia (2015) · Ir. Teknik Informatika ITB (2011)',
+                    'COBIT 2019 Foundation (ISACA) · ISO/IEC 27001 Lead Auditor (BSI)',
+                ],
+            ],
+            'nadia-kusuma-cyber' => [
+                'version' => 'v1.4',
+                'template_name' => 'Academic A4',
+                'full_name' => 'Dr. Nadia Kusuma, M.T.',
+                'headline' => 'PENELITI KEAMANAN SIBER & AUDITOR ISO 27001',
+                'contact_line' => 'nadia.kusuma@kampus.ac.id · Jakarta, Indonesia',
+                'summary' => 'Peneliti dan auditor keamanan informasi dengan pengalaman implementasi ISO 27001 dan publikasi jurnal terindeks Scopus.',
+                'experiences' => [
+                    [
+                        'title' => 'Implementasi ISO/IEC 27001:2022',
+                        'detail' => 'Lead Auditor · Asesmen kepatuhan keamanan informasi dan penguatan tata kelola siber organisasi.',
+                        'year' => '2026',
+                    ],
+                    [
+                        'title' => 'Publikasi Jurnal Terindeks Scopus',
+                        'detail' => 'Penulis Utama · Riset deteksi ancaman siber dan keamanan infrastruktur kritis.',
+                        'year' => '2025',
+                    ],
+                ],
+                'certifications_education' => [
+                    'ISO/IEC 27001 Lead Auditor · 11 Sertifikasi Keamanan Informasi',
+                    'Doktor (Dr.) & Magister Teknik (M.T.) bidang Keamanan Siber',
+                ],
+                'attachments' => [
+                    [
+                        'name' => 'Ringkasan_Publikasi_Scopus_2026.pdf',
+                        'size' => '840 KB',
+                    ],
+                ],
+            ],
+            'budi-santoso-technopreneur' => [
+                'version' => 'v1.1',
+                'template_name' => 'Modern A4',
+                'full_name' => 'Budi Santoso, M.B.A.',
+                'headline' => 'TECHNOPRENEUR & KONSULTAN TI',
+                'contact_line' => 'budi.santoso@teknologi.co.id · Bandung, Indonesia',
+                'summary' => 'Pendiri perusahaan produk digital dan konsultan transformasi sistem informasi enterprise di sektor manufaktur dan energi.',
+                'experiences' => [
+                    [
+                        'title' => 'Transformasi Sistem Informasi Enterprise',
+                        'detail' => 'Lead Consultant · Perancangan ulang arsitektur aplikasi dan integrasi operasional sektor manufaktur.',
+                        'year' => '2026',
+                    ],
+                    [
+                        'title' => 'Pengembangan Produk Digital B2B',
+                        'detail' => 'Founder · Pembangunan platform analitik dan otomasi bisnis untuk klien sektor energi.',
+                        'year' => '2025',
+                    ],
+                ],
+                'certifications_education' => [
+                    'Master of Business Administration (M.B.A.) · 8 Sertifikasi Manajemen Proyek & TI',
+                ],
+                'attachments' => [
+                    [
+                        'name' => 'Portofolio_Produk_Digital_2026.pdf',
+                        'size' => '1.4 MB',
+                    ],
+                ],
+            ],
+        ];
+
+        $default = [
             'slug' => $cleanSlug,
             'display_url' => "portocv.id/cv/{$cleanSlug}",
             'version' => 'v1.0',
@@ -337,5 +573,7 @@ class PublicCvController extends Controller
             ],
             'attachments' => [],
         ];
+
+        return array_replace($default, $presets[$cleanSlug] ?? []);
     }
 }
