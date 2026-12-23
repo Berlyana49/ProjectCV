@@ -83,7 +83,7 @@
                                             {{ $account['status'] }}
                                         </span>
                                     @else
-                                        <span class="inline-flex min-w-[74px] items-center justify-center rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-[11px] font-semibold text-[#475569]">
+                                        <span class="inline-flex min-w-[74px] items-center justify-center rounded-md bg-[#EEF2F6] px-3 py-1 text-[11px] font-semibold text-[#475569]">
                                             {{ $account['status'] }}
                                         </span>
                                     @endif

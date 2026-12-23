@@ -103,27 +103,6 @@
                 </button>
             </form>
 
-<<<<<<< HEAD
-=======
-            <form method="POST" action="{{ route('public.visitor.open') }}" id="form-visitor" class="mt-6 hidden space-y-4">
-                @csrf
-                <div>
-                    <label for="slug" class="mb-1.5 block text-sm font-semibold text-slate-700">Kode / tautan CV publik</label>
-                    <input type="text" name="target" id="slug" required placeholder="contoh: portocv.id/cv/asep-surahmat-akademik"
-                        class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-[#2f70b7] focus:ring-4 focus:ring-sky-100">
-                    <p class="mt-2 text-xs leading-5 text-slate-500">Masukkan URL atau kode CV yang telah dibagikan pemiliknya.</p>
-                </div>
-                <button type="submit" class="w-full rounded-xl bg-[#2f70b7] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#255d98]">
-                    Lihat CV Publik
-                </button>
-                <div class="flex items-center justify-center gap-4 pt-1 text-xs font-semibold text-[#2f70b7]">
-                    <a href="{{ route('public.visitor') }}" class="hover:text-[#173b55] hover:underline">Halaman Akses Tamu</a>
-                    <span class="text-slate-300" aria-hidden="true">|</span>
-                    <a href="{{ route('public.directory') }}" class="hover:text-[#173b55] hover:underline">Direktori CV Publik</a>
-                </div>
-            </form>
-
->>>>>>> 1e6dfa5 (test)
             <p class="mt-6 border-t border-slate-100 pt-5 text-center text-sm text-slate-500">
                 Belum punya akun?
                 <a href="{{ route('register') }}" class="font-semibold text-[#2f70b7] hover:text-[#173b55]">Daftar sekarang</a>

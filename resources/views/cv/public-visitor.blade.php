@@ -56,11 +56,7 @@
     <header class="no-print sticky top-0 z-20 border-b border-[#E5EBF2] bg-white">
         <div class="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
             <div class="flex flex-wrap items-center gap-3 min-w-0">
-<<<<<<< HEAD
                 <a href="{{ auth()->check() ? route('dashboard') : route('public-visitor') }}" class="text-[18px] font-bold tracking-tight text-[#132C46]">
-=======
-                <a href="{{ route('public.directory') }}" class="text-[18px] font-bold tracking-tight text-[#132C46]">
->>>>>>> 1e6dfa5 (test)
                     PortoCV
                 </a>
                 <span class="hidden sm:inline-block h-4 w-px bg-[#CBD5E1]" aria-hidden="true"></span>
