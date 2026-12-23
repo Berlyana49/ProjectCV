@@ -163,7 +163,7 @@
                             </label>
                             <select id="language"
                                     name="language"
-                                    class="mt-1.5 w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-[12.5px] font-medium text-[#132C46] focus:border-[#2B77C5] focus:outline-none focus:ring-2 focus:ring-[#2B77C5]/20">
+                                    class="mt-1.5 w-full rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] px-3.5 py-2.5 text-[12.5px] font-medium text-[#132C46] focus:border-[#2B77C5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2B77C5]/20">
                                 <option value="id" @selected(old('language', $settings['language']) === 'id')>
                                     Bahasa Indonesia (Tersedia: Indonesia / English)
                                 </option>
@@ -179,7 +179,7 @@
                             </label>
                             <select id="paper_size"
                                     name="paper_size"
-                                    class="mt-1.5 w-full rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-[12.5px] font-medium text-[#132C46] focus:border-[#2B77C5] focus:outline-none focus:ring-2 focus:ring-[#2B77C5]/20">
+                                    class="mt-1.5 w-full rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] px-3.5 py-2.5 text-[12.5px] font-medium text-[#132C46] focus:border-[#2B77C5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2B77C5]/20">
                                 <option value="a4" @selected(old('paper_size', $settings['paper_size']) === 'a4')>
                                     A4 (210 × 297 mm) — Tanpa Watermark
                                 </option>
