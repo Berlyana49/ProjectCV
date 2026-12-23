@@ -16,18 +16,21 @@ class MasterPortfolioItemsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_all_17_categories_are_seeded_and_submodules_2_to_6_are_accessible(): void
+    public function test_all_17_categories_are_seeded_and_submodules_2_to_17_are_accessible(): void
     {
         $user = User::factory()->create();
 
-        foreach (MasterPortfolioCatalog::activeItemSlugs() as $slug) {
+        $activeSlugs = MasterPortfolioCatalog::activeItemSlugs();
+        $this->assertCount(16, $activeSlugs);
+
+        foreach ($activeSlugs as $slug) {
             $this->actingAs($user)
                 ->get(route('master-portfolio.category', ['category' => $slug]))
                 ->assertOk();
         }
 
         $this->assertSame(17, PortofolioCategory::query()->count());
-        $this->actingAs($user)->get('/master-portfolio/research')->assertNotFound();
+        $this->actingAs($user)->get('/master-portfolio/non-existent-submodule')->assertNotFound();
     }
 
     public function test_user_can_create_education_record_with_private_attachment_and_tags(): void
@@ -211,5 +214,166 @@ class MasterPortfolioItemsTest extends TestCase
         $this->actingAs($owner)->delete(route('master-portfolio.items.destroy', $item))->assertRedirect();
         $this->assertDatabaseMissing('portofolio_items', ['id' => $item->id]);
         Storage::disk('local')->assertMissing($path);
+    }
+
+    public function test_submodules_7_to_17_validation_and_crud_work_according_to_pdf(): void
+    {
+        $user = User::factory()->create();
+
+        // #7 Research: validates required year, scheme, funding, role & stores start_date cleanly
+        $this->actingAs($user)
+            ->from(route('master-portfolio.category', ['category' => 'research']))
+            ->post(route('master-portfolio.items.store'), [
+                'category_slug' => 'research',
+                'title' => 'Riset Tanpa Tahun',
+                'year' => '1800',
+                'extra' => [],
+            ])
+            ->assertSessionHasErrors(['year', 'extra.scheme', 'extra.funding', 'extra.role']);
+
+        $this->actingAs($user)->post(route('master-portfolio.items.store'), [
+            'category_slug' => 'research',
+            'title' => 'Zero-Trust Cloud Security',
+            'organization' => 'LPPM',
+            'year' => '2025',
+            'extra' => [
+                'scheme' => 'PDUPT',
+                'funding' => 'Kemendikbudristek',
+                'role' => 'Ketua Peneliti',
+            ],
+        ])->assertRedirect(route('master-portfolio.category', ['category' => 'research']));
+
+        $research = PortofolioItem::query()->inCategory('research')->firstOrFail();
+        $this->assertSame(2025, $research->start_date?->year);
+
+        // #8 Scientific Publications: DOI, indexing, author_position, URL
+        $this->actingAs($user)->post(route('master-portfolio.items.store'), [
+            'category_slug' => 'scientific-publications',
+            'title' => 'Federated Learning for Banking Networks',
+            'organization' => 'IEEE TIFS',
+            'year' => '2026',
+            'reference_url' => 'doi.org/10.1109/TIFS.2026.01',
+            'extra' => [
+                'author_position' => 'Penulis Pertama',
+                'indexing' => 'Scopus Q1',
+                'doi' => '10.1109/TIFS.2026.01',
+            ],
+        ])->assertRedirect(route('master-portfolio.category', ['category' => 'scientific-publications']));
+
+        // #9 Community Service
+        $this->actingAs($user)->post(route('master-portfolio.items.store'), [
+            'category_slug' => 'community-service',
+            'title' => 'Pendampingan Keamanan Data UMKM',
+            'organization' => 'Dinas Koperasi',
+            'year' => '2025',
+            'extra' => [
+                'role' => 'Ketua Pelaksana',
+                'output' => 'Modul pelatihan & 40 UMKM terverifikasi',
+            ],
+        ])->assertRedirect(route('master-portfolio.category', ['category' => 'community-service']));
+
+        // #10 Certifications (lifetime validity via is_current)
+        $this->actingAs($user)->post(route('master-portfolio.items.store'), [
+            'category_slug' => 'certifications',
+            'title' => 'COBIT 2019 Foundation',
+            'organization' => 'ISACA',
+            'start_date' => '2025-05-01',
+            'is_current' => '1',
+            'extra' => ['credential_number' => 'CERT-88412'],
+        ])->assertRedirect(route('master-portfolio.category', ['category' => 'certifications']));
+
+        // #11 Skills & Competencies (no dates & no organization required)
+        $this->actingAs($user)->post(route('master-portfolio.items.store'), [
+            'category_slug' => 'skills-competencies',
+            'title' => 'IT Governance & Risk Management',
+            'extra' => [
+                'skill_category' => 'IT Governance',
+                'proficiency_level' => 'Ahli (Expert)',
+            ],
+        ])->assertRedirect(route('master-portfolio.category', ['category' => 'skills-competencies']));
+
+        $skill = PortofolioItem::query()->inCategory('skills-competencies')->firstOrFail();
+        $this->assertNull($skill->start_date);
+        $this->assertNull($skill->organization);
+
+        // #12 Awards & Achievements
+        $this->actingAs($user)->post(route('master-portfolio.items.store'), [
+            'category_slug' => 'awards-achievements',
+            'title' => 'Best Paper Award',
+            'organization' => 'IEEE Indonesia',
+            'year' => '2025',
+            'extra' => ['level' => 'Internasional'],
+        ])->assertRedirect(route('master-portfolio.category', ['category' => 'awards-achievements']));
+
+        // #13 Organization Experience
+        $this->actingAs($user)->post(route('master-portfolio.items.store'), [
+            'category_slug' => 'organization-experience',
+            'title' => 'Ketua Bidang Riset',
+            'organization' => 'APTIKOM',
+            'start_date' => '2023-01-01',
+            'is_current' => '1',
+            'extra' => ['responsibilities' => 'Koordinasi forum riset nasional'],
+        ])->assertRedirect(route('master-portfolio.category', ['category' => 'organization-experience']));
+
+        // #14 Intellectual Property / HKI
+        $this->actingAs($user)->post(route('master-portfolio.items.store'), [
+            'category_slug' => 'intellectual-property',
+            'title' => 'Sistem Manajemen Portofolio PortoCV',
+            'organization' => 'DJKI Kemenkumham',
+            'year' => '2026',
+            'extra' => [
+                'ip_type' => 'Hak Cipta',
+                'registration_number' => 'EC00202612345',
+            ],
+        ])->assertRedirect(route('master-portfolio.category', ['category' => 'intellectual-property']));
+
+        // #15 Business & Entrepreneurship (dates optional)
+        $this->actingAs($user)->post(route('master-portfolio.items.store'), [
+            'category_slug' => 'business-entrepreneurship',
+            'title' => 'PT Solusi Digital Nusantara',
+            'extra' => [
+                'business_sector' => 'Teknologi Informasi',
+                'role' => 'Founder & CEO',
+                'products_services' => 'SaaS & Konsultansi TI',
+            ],
+        ])->assertRedirect(route('master-portfolio.category', ['category' => 'business-entrepreneurship']));
+
+        // #16 Professional References (no dates required)
+        $this->actingAs($user)->post(route('master-portfolio.items.store'), [
+            'category_slug' => 'professional-references',
+            'title' => 'Dr. Budi Santoso, M.T.',
+            'organization' => 'PT Samora Group',
+            'extra' => [
+                'position' => 'Direktur TI',
+                'contact' => 'budi@samora.co.id',
+                'relationship' => 'Atasan Langsung',
+            ],
+        ])->assertRedirect(route('master-portfolio.category', ['category' => 'professional-references']));
+
+        // #17 Custom Portfolio + update check on Research year
+        $this->actingAs($user)->post(route('master-portfolio.items.store'), [
+            'category_slug' => 'custom-portfolio',
+            'title' => 'Peer Reviewer IEEE Access',
+            'organization' => 'IEEE',
+            'extra' => [
+                'custom_category' => 'Reviewer Jurnal',
+                'additional_info' => 'Meninjau 6 naskah riset keamanan informasi.',
+            ],
+        ])->assertRedirect(route('master-portfolio.category', ['category' => 'custom-portfolio']));
+
+        $this->actingAs($user)->put(route('master-portfolio.items.update', $research), [
+            'category_slug' => 'research',
+            'title' => 'Zero-Trust Cloud Security v2',
+            'organization' => 'LPPM',
+            'year' => '2026',
+            'extra' => [
+                'scheme' => 'PDUPT',
+                'funding' => 'Kemendikbudristek',
+                'role' => 'Ketua Peneliti',
+            ],
+        ])->assertRedirect(route('master-portfolio.category', ['category' => 'research']));
+
+        $this->assertSame(2026, $research->fresh()->start_date?->year);
+        $this->assertSame('Zero-Trust Cloud Security v2', $research->fresh()->title);
     }
 }

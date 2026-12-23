@@ -5,8 +5,11 @@
         : route('master-portfolio.items.store');
 
     $hasOld = session()->hasOldInput();
+    $dateMode = $definition['date_mode'] ?? 'range';
+    $showOrganization = (bool) ($definition['show_organization'] ?? true);
     $valTitle = $hasOld ? old('title') : ($editingItem?->title ?? '');
     $valOrganization = $hasOld ? old('organization') : ($editingItem?->organization ?? '');
+    $valYear = $hasOld ? old('year') : ($editingItem?->start_date?->year ?? '');
     $valStartDate = $hasOld ? old('start_date') : ($editingItem?->start_date?->format('Y-m-d') ?? '');
     $valEndDate = $hasOld ? old('end_date') : ($editingItem?->end_date?->format('Y-m-d') ?? '');
     $valIsCurrent = $hasOld ? (bool) old('is_current') : (bool) ($editingItem?->is_current ?? false);
@@ -87,7 +90,7 @@
             {{-- Preserve active filter state across update redirects --}}
             @foreach (['q', 'year', 'status', 'tag', 'featured', 'sort'] as $filterKey)
                 @if (filled($filters[$filterKey] ?? null))
-                    <input type="hidden" name="{{ $filterKey }}" value="{{ $filters[$filterKey] }}">
+                    <input type="hidden" name="filter[{{ $filterKey }}]" value="{{ $filters[$filterKey] }}">
                 @endif
             @endforeach
 
@@ -135,26 +138,28 @@
             </div>
 
             {{-- Organization / Institution / Client --}}
-            <div>
-                <label for="organization" class="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                    {{ $definition['organization_label'] }}
-                    @if ($definition['organization_required'] ?? false)
-                        <span class="text-[#DC2626]" aria-hidden="true">*</span>
-                    @endif
-                </label>
-                <input id="organization"
-                       name="organization"
-                       type="text"
-                       @if ($definition['organization_required'] ?? false) required @endif
-                       value="{{ $valOrganization }}"
-                       maxlength="255"
-                       placeholder="{{ $definition['organization_placeholder'] }}"
-                       @error('organization') aria-invalid="true" aria-describedby="organization-error" @enderror
-                       class="w-full min-h-11 rounded-lg border px-3 py-2 text-base sm:text-xs text-[#0F172A] placeholder:text-slate-400 transition focus:outline-none focus:ring-2 {{ $errors->has('organization') ? 'border-[#DC2626] focus:ring-[#DC2626]/30' : 'border-[#CBD5E1] focus:border-[#2563EB] focus:ring-[#2563EB]/30' }}">
-                @error('organization')
-                    <p id="organization-error" class="mt-1 text-xs font-medium text-[#DC2626]">{{ $message }}</p>
-                @enderror
-            </div>
+            @if ($showOrganization)
+                <div>
+                    <label for="organization" class="block text-xs font-semibold text-[#0F172A] mb-1.5">
+                        {{ $definition['organization_label'] }}
+                        @if ($definition['organization_required'] ?? false)
+                            <span class="text-[#DC2626]" aria-hidden="true">*</span>
+                        @endif
+                    </label>
+                    <input id="organization"
+                           name="organization"
+                           type="text"
+                           @if ($definition['organization_required'] ?? false) required @endif
+                           value="{{ $valOrganization }}"
+                           maxlength="255"
+                           placeholder="{{ $definition['organization_placeholder'] }}"
+                           @error('organization') aria-invalid="true" aria-describedby="organization-error" @enderror
+                           class="w-full min-h-11 rounded-lg border px-3 py-2 text-base sm:text-xs text-[#0F172A] placeholder:text-slate-400 transition focus:outline-none focus:ring-2 {{ $errors->has('organization') ? 'border-[#DC2626] focus:ring-[#DC2626]/30' : 'border-[#CBD5E1] focus:border-[#2563EB] focus:ring-[#2563EB]/30' }}">
+                    @error('organization')
+                        <p id="organization-error" class="mt-1 text-xs font-medium text-[#DC2626]">{{ $message }}</p>
+                    @enderror
+                </div>
+            @endif
 
             {{-- Dynamic Submodule-Specific Fields --}}
             @foreach ($extraFields as $field)
@@ -217,55 +222,80 @@
                 </div>
             @endforeach
 
-            {{-- Period Dates + Ongoing Toggle --}}
-            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label for="start_date" class="block text-xs font-semibold text-[#0F172A] mb-1">
-                            {{ $definition['start_date_label'] }} <span class="text-[#DC2626]" aria-hidden="true">*</span>
-                        </label>
-                        <input id="start_date"
-                               name="start_date"
-                               type="date"
-                               required
-                               value="{{ $valStartDate }}"
-                               @error('start_date') aria-invalid="true" aria-describedby="start_date-error" @enderror
-                               class="w-full min-h-10 rounded-lg border bg-white px-2.5 py-1.5 text-base sm:text-xs text-[#0F172A] transition focus:outline-none focus:ring-2 {{ $errors->has('start_date') ? 'border-[#DC2626] focus:ring-[#DC2626]/30' : 'border-[#CBD5E1] focus:border-[#2563EB] focus:ring-[#2563EB]/30' }}">
-                        @error('start_date')
-                            <p id="start_date-error" class="mt-1 text-[11px] font-medium text-[#DC2626]">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <div>
-                        <label for="end_date" class="block text-xs font-semibold text-[#0F172A] mb-1">
-                            {{ $definition['end_date_label'] }}
-                            @if ($definition['end_date_required'] ?? false)
-                                <span id="end-date-required-star" class="{{ $valIsCurrent ? 'hidden' : '' }} text-[#DC2626]" aria-hidden="true">*</span>
-                            @endif
-                        </label>
-                        <input id="end_date"
-                               name="end_date"
-                               type="date"
-                               value="{{ $valIsCurrent ? '' : $valEndDate }}"
-                               @disabled($valIsCurrent)
-                               @error('end_date') aria-invalid="true" aria-describedby="end_date-error" @enderror
-                               class="w-full min-h-10 rounded-lg border bg-white px-2.5 py-1.5 text-base sm:text-xs text-[#0F172A] transition focus:outline-none focus:ring-2 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed {{ $errors->has('end_date') ? 'border-[#DC2626] focus:ring-[#DC2626]/30' : 'border-[#CBD5E1] focus:border-[#2563EB] focus:ring-[#2563EB]/30' }}">
-                        @error('end_date')
-                            <p id="end_date-error" class="mt-1 text-[11px] font-medium text-[#DC2626]">{{ $message }}</p>
-                        @enderror
-                    </div>
+            {{-- Period Dates / Year + Ongoing Toggle --}}
+            @if ($dateMode === 'year')
+                <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                    <label for="year" class="block text-xs font-semibold text-[#0F172A] mb-1">
+                        {{ $definition['year_label'] ?? 'Tahun' }} <span class="text-[#DC2626]" aria-hidden="true">*</span>
+                    </label>
+                    <input id="year"
+                           name="year"
+                           type="number"
+                           min="1900"
+                           max="2100"
+                           step="1"
+                           required
+                           value="{{ $valYear }}"
+                           placeholder="{{ $definition['year_placeholder'] ?? 'Contoh: 2025' }}"
+                           @error('year') aria-invalid="true" aria-describedby="year-error" @enderror
+                           class="w-full min-h-10 rounded-lg border bg-white px-3 py-1.5 text-base sm:text-xs text-[#0F172A] tabular-nums transition focus:outline-none focus:ring-2 {{ $errors->has('year') ? 'border-[#DC2626] focus:ring-[#DC2626]/30' : 'border-[#CBD5E1] focus:border-[#2563EB] focus:ring-[#2563EB]/30' }}">
+                    @error('year')
+                        <p id="year-error" class="mt-1 text-[11px] font-medium text-[#DC2626]">{{ $message }}</p>
+                    @enderror
                 </div>
+            @elseif ($dateMode !== 'none')
+                <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="start_date" class="block text-xs font-semibold text-[#0F172A] mb-1">
+                                {{ $definition['start_date_label'] ?? 'Tanggal Mulai' }}
+                                @if ($dateMode !== 'optional_range')
+                                    <span class="text-[#DC2626]" aria-hidden="true">*</span>
+                                @endif
+                            </label>
+                            <input id="start_date"
+                                   name="start_date"
+                                   type="date"
+                                   @if ($dateMode !== 'optional_range') required @endif
+                                   value="{{ $valStartDate }}"
+                                   @error('start_date') aria-invalid="true" aria-describedby="start_date-error" @enderror
+                                   class="w-full min-h-10 rounded-lg border bg-white px-2.5 py-1.5 text-base sm:text-xs text-[#0F172A] transition focus:outline-none focus:ring-2 {{ $errors->has('start_date') ? 'border-[#DC2626] focus:ring-[#DC2626]/30' : 'border-[#CBD5E1] focus:border-[#2563EB] focus:ring-[#2563EB]/30' }}">
+                            @error('start_date')
+                                <p id="start_date-error" class="mt-1 text-[11px] font-medium text-[#DC2626]">{{ $message }}</p>
+                            @enderror
+                        </div>
 
-                <label for="is_current" class="flex items-center gap-2.5 text-xs font-medium text-[#334155] cursor-pointer select-none">
-                    <input id="is_current"
-                           name="is_current"
-                           type="checkbox"
-                           value="1"
-                           @checked($valIsCurrent)
-                           class="h-4 w-4 rounded border-[#CBD5E1] text-[#0284C7] focus:ring-[#2563EB] cursor-pointer">
-                    <span>{{ $definition['current_label'] }}</span>
-                </label>
-            </div>
+                        <div>
+                            <label for="end_date" class="block text-xs font-semibold text-[#0F172A] mb-1">
+                                {{ $definition['end_date_label'] ?? 'Tanggal Selesai' }}
+                                @if ($definition['end_date_required'] ?? false)
+                                    <span id="end-date-required-star" class="{{ $valIsCurrent ? 'hidden' : '' }} text-[#DC2626]" aria-hidden="true">*</span>
+                                @endif
+                            </label>
+                            <input id="end_date"
+                                   name="end_date"
+                                   type="date"
+                                   value="{{ $valIsCurrent ? '' : $valEndDate }}"
+                                   @disabled($valIsCurrent)
+                                   @error('end_date') aria-invalid="true" aria-describedby="end_date-error" @enderror
+                                   class="w-full min-h-10 rounded-lg border bg-white px-2.5 py-1.5 text-base sm:text-xs text-[#0F172A] transition focus:outline-none focus:ring-2 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed {{ $errors->has('end_date') ? 'border-[#DC2626] focus:ring-[#DC2626]/30' : 'border-[#CBD5E1] focus:border-[#2563EB] focus:ring-[#2563EB]/30' }}">
+                            @error('end_date')
+                                <p id="end_date-error" class="mt-1 text-[11px] font-medium text-[#DC2626]">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    </div>
+
+                    <label for="is_current" class="flex items-center gap-2.5 text-xs font-medium text-[#334155] cursor-pointer select-none">
+                        <input id="is_current"
+                               name="is_current"
+                               type="checkbox"
+                               value="1"
+                               @checked($valIsCurrent)
+                               class="h-4 w-4 rounded border-[#CBD5E1] text-[#0284C7] focus:ring-[#2563EB] cursor-pointer">
+                        <span>{{ $definition['current_label'] ?? 'Masih berlangsung' }}</span>
+                    </label>
+                </div>
+            @endif
 
             {{-- Tags & Quick Suggestions --}}
             <div>
@@ -301,7 +331,7 @@
             {{-- Reference URL --}}
             <div>
                 <label for="reference_url" class="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                    URL Referensi
+                    {{ $definition['reference_url_label'] ?? 'URL Referensi' }}
                 </label>
                 <input id="reference_url"
                        name="reference_url"

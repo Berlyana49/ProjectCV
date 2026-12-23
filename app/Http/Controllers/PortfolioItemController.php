@@ -12,6 +12,7 @@ use App\Support\PortfolioUserResolver;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -20,7 +21,7 @@ use Illuminate\View\View;
 class PortfolioItemController extends Controller
 {
     /**
-     * Display the Master Portfolio workspace for the active submodule (#2-#6).
+     * Display the Master Portfolio workspace for the active submodule (#2-#17).
      */
     public function index(Request $request, ?string $category = null): View
     {
@@ -389,8 +390,13 @@ class PortfolioItemController extends Controller
      */
     private function filterQueryFromRequest(Request $request): array
     {
+        $raw = $request->input('filter');
+        if (! is_array($raw)) {
+            return [];
+        }
+
         return array_filter(
-            $request->only(['q', 'year', 'status', 'tag', 'featured', 'sort']),
+            Arr::only($raw, ['q', 'year', 'status', 'tag', 'featured', 'sort']),
             fn (mixed $value): bool => $value !== null && $value !== '',
         );
     }

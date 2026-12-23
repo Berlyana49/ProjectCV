@@ -214,12 +214,16 @@
                             $isEditingThis = $editingItem !== null && (int) $editingItem->id === (int) $item->id;
                             $primaryTag = $item->tags[0] ?? null;
                             $extraTagCount = max(0, count($item->tags) - 1);
-                            $subtitleParts = array_filter([
-                                $item->extra('role') ?? $item->extra('teaching_role') ?? $item->extra('degree_level'),
-                                $item->extra('location') ?? $item->organization,
-                                $item->short_description ? \Illuminate\Support\Str::limit($item->short_description, 48) : null,
-                            ]);
-                            $yearDisplay = $item->start_date?->year ?? $item->end_date?->year ?? '-';
+                            $subtitleParts = \App\Support\MasterPortfolioCatalog::subtitlePartsFor($item, $activeSubmoduleSlug);
+                            $startYear = $item->start_date?->year;
+                            $endYear = $item->end_date?->year;
+                            if ($startYear && $item->is_current) {
+                                $yearDisplay = "{$startYear}–Skrg";
+                            } elseif ($startYear && $endYear && $endYear !== $startYear) {
+                                $yearDisplay = "{$startYear}–{$endYear}";
+                            } else {
+                                $yearDisplay = $startYear ?? $endYear ?? '—';
+                            }
                             $attachmentCount = $item->attachments->count();
                         @endphp
                         <tr class="group transition hover:bg-[#F8FAFC] {{ $isEditingThis ? 'bg-[#F0F7FF]' : '' }}">
@@ -242,7 +246,7 @@
                                         @method('PATCH')
                                         @foreach (['q', 'year', 'status', 'tag', 'featured', 'sort'] as $fk)
                                             @if (filled($filters[$fk] ?? null))
-                                                <input type="hidden" name="{{ $fk }}" value="{{ $filters[$fk] }}">
+                                                <input type="hidden" name="filter[{{ $fk }}]" value="{{ $filters[$fk] }}">
                                             @endif
                                         @endforeach
                                         <button type="submit" class="hover:text-amber-600 cursor-pointer">
@@ -255,7 +259,7 @@
                                         @method('PATCH')
                                         @foreach (['q', 'year', 'status', 'tag', 'featured', 'sort'] as $fk)
                                             @if (filled($filters[$fk] ?? null))
-                                                <input type="hidden" name="{{ $fk }}" value="{{ $filters[$fk] }}">
+                                                <input type="hidden" name="filter[{{ $fk }}]" value="{{ $filters[$fk] }}">
                                             @endif
                                         @endforeach
                                         <button type="submit" class="hover:text-[#132C46] cursor-pointer">
@@ -363,7 +367,7 @@
             @method('DELETE')
             @foreach (['q', 'year', 'status', 'tag', 'featured', 'sort'] as $fk)
                 @if (filled($filters[$fk] ?? null))
-                    <input type="hidden" name="{{ $fk }}" value="{{ $filters[$fk] }}">
+                    <input type="hidden" name="filter[{{ $fk }}]" value="{{ $filters[$fk] }}">
                 @endif
             @endforeach
 

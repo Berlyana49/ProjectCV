@@ -22,6 +22,15 @@ class StorePortfolioItemRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
+        $categorySlug = $this->trimOrNull($this->input('category_slug'))
+            ?? $this->route('portofolioItem')?->category?->slug;
+
+        $definition = MasterPortfolioCatalog::get((string) $categorySlug)
+            ?? MasterPortfolioCatalog::get('education')
+            ?? [];
+        $dateMode = $definition['date_mode'] ?? 'range';
+        $showOrganization = (bool) ($definition['show_organization'] ?? true);
+
         $isCurrent = $this->boolean('is_current');
         $rawExtra = is_array($this->input('extra')) ? $this->input('extra') : [];
         $normalizedExtra = [];
@@ -32,15 +41,37 @@ class StorePortfolioItemRequest extends FormRequest
             }
         }
 
-        $categorySlug = $this->trimOrNull($this->input('category_slug'))
-            ?? $this->route('portofolioItem')?->category?->slug;
+        $startDate = $this->trimOrNull($this->input('start_date'));
+        $endDate = $isCurrent ? null : $this->trimOrNull($this->input('end_date'));
+        $yearInput = $this->trimOrNull($this->input('year'));
+
+        if ($dateMode === 'year') {
+            $isCurrent = false;
+            $endDate = null;
+
+            if ($yearInput === null && $startDate !== null && preg_match('/^(\d{4})/', $startDate, $matches)) {
+                $yearInput = $matches[1];
+            }
+
+            if ($yearInput !== null && preg_match('/^\d{4}$/', $yearInput) && (int) $yearInput >= 1900 && (int) $yearInput <= 2100) {
+                $startDate = "{$yearInput}-01-01";
+            } else {
+                $startDate = null;
+            }
+        } elseif ($dateMode === 'none') {
+            $isCurrent = false;
+            $startDate = null;
+            $endDate = null;
+            $yearInput = null;
+        }
 
         $this->merge([
             'category_slug' => $categorySlug,
             'title' => $this->trimOrNull($this->input('title')),
-            'organization' => $this->trimOrNull($this->input('organization')),
-            'start_date' => $this->trimOrNull($this->input('start_date')),
-            'end_date' => $isCurrent ? null : $this->trimOrNull($this->input('end_date')),
+            'organization' => $showOrganization ? $this->trimOrNull($this->input('organization')) : null,
+            'year' => $yearInput,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
             'is_current' => $isCurrent,
             'short_description' => $this->trimOrNull($this->input('short_description')),
             'full_description' => $this->trimOrNull($this->input('full_description')),
@@ -60,24 +91,43 @@ class StorePortfolioItemRequest extends FormRequest
     public function rules(): array
     {
         $definition = $this->categoryDefinition();
+        $dateMode = $definition['date_mode'] ?? 'range';
         $isCurrent = $this->boolean('is_current');
+        $showOrganization = (bool) ($definition['show_organization'] ?? true);
 
-        $endDateRules = ['date', 'after_or_equal:start_date'];
-        if (! $isCurrent && ($definition['end_date_required'] ?? false)) {
-            array_unshift($endDateRules, 'required');
-        } else {
-            array_unshift($endDateRules, 'nullable');
+        $yearRules = ['nullable', 'integer', 'between:1900,2100'];
+        $startDateRules = ['nullable', 'date'];
+        $endDateRules = ['nullable', 'date'];
+
+        if ($dateMode === 'year') {
+            $yearRules = ['required', 'integer', 'between:1900,2100'];
+        } elseif ($dateMode === 'range') {
+            $startDateRules = ['required', 'date'];
+            $endDateRules = $isCurrent
+                ? ['nullable', 'date']
+                : ['required', 'date', 'after_or_equal:start_date'];
+        } elseif ($dateMode === 'single_or_range') {
+            $startDateRules = ['required', 'date'];
+            $endDateRules = $isCurrent
+                ? ['nullable', 'date']
+                : ['nullable', 'date', 'after_or_equal:start_date'];
+        } elseif ($dateMode === 'optional_range') {
+            $startDateRules = ['nullable', 'date'];
+            $endDateRules = $isCurrent || blank($this->input('start_date'))
+                ? ['nullable', 'date']
+                : ['nullable', 'date', 'after_or_equal:start_date'];
         }
 
         $rules = [
             'category_slug' => ['required', 'string', Rule::in(MasterPortfolioCatalog::activeItemSlugs())],
             'title' => ['required', 'string', 'max:255'],
             'organization' => [
-                ($definition['organization_required'] ?? false) ? 'required' : 'nullable',
+                ($showOrganization && ($definition['organization_required'] ?? false)) ? 'required' : 'nullable',
                 'string',
                 'max:255',
             ],
-            'start_date' => ['required', 'date'],
+            'year' => $yearRules,
+            'start_date' => $startDateRules,
             'end_date' => $endDateRules,
             'is_current' => ['nullable', 'boolean'],
             'short_description' => ['nullable', 'string', 'max:1000'],
@@ -137,6 +187,7 @@ class StorePortfolioItemRequest extends FormRequest
         $definition = $this->categoryDefinition();
         $titleLabel = $definition['title_label'] ?? 'Judul';
         $orgLabel = $definition['organization_label'] ?? 'Institusi / Organisasi';
+        $yearLabel = $definition['year_label'] ?? 'Tahun';
         $startLabel = $definition['start_date_label'] ?? 'Tanggal Mulai';
         $endLabel = $definition['end_date_label'] ?? 'Tanggal Selesai';
 
@@ -147,6 +198,9 @@ class StorePortfolioItemRequest extends FormRequest
             'title.max' => "{$titleLabel} maksimal 255 karakter.",
             'organization.required' => "{$orgLabel} wajib diisi.",
             'organization.max' => "{$orgLabel} maksimal 255 karakter.",
+            'year.required' => "{$yearLabel} wajib diisi.",
+            'year.integer' => "{$yearLabel} harus berupa 4 digit angka tahun (contoh: 2025).",
+            'year.between' => "{$yearLabel} harus berada di antara tahun 1900 hingga 2100.",
             'start_date.required' => "{$startLabel} wajib diisi.",
             'start_date.date' => "Format {$startLabel} tidak valid.",
             'end_date.required' => "{$endLabel} wajib diisi jika status tidak masih berjalan.",
