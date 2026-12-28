@@ -251,6 +251,7 @@
     <script>
         window.__CV_BUILDER_INIT__ = {{ \Illuminate\Support\Js::from([
             'cvMeta' => $cvMeta,
+            'masterMeta' => $masterMeta,
             'templates' => $templates,
             'builder' => $builder,
             'activeStep' => $activeStep,
@@ -261,6 +262,15 @@
         (function () {
             const init = window.__CV_BUILDER_INIT__;
             const store = window.CvStorage;
+            const masterMeta = init.masterMeta || {
+                has_profile: false,
+                total_items: 0,
+                profile_url: '/master-portfolio/profile',
+                portfolio_url: '/master-portfolio',
+            };
+            const masterPersonal = store.clone(init.builder.personal || {});
+            const masterSummary = String(init.builder.summary || '');
+            const masterSections = store.clone(init.builder.sections || []);
             const state = init.builder;
 
             const ACTIVE_DRAFT_KEY = store.ACTIVE_DRAFT_KEY;
@@ -269,6 +279,94 @@
             const isResumeMode = !isNewMode && (Boolean(init.cvMeta.is_resume) || urlParams.get('resume') === '1');
             const resumeId = urlParams.get('id') || init.cvMeta.resume_id || null;
             let restoredFromDraft = false;
+
+            const LEGACY_SECTION_KEYS = {
+                work: 'work-experience',
+                training: 'training-speaking',
+                skills: 'skills-competencies',
+                publications: 'scientific-publications',
+            };
+            const isDummyRecordId = (id) => /^(work|training|cert|skill|edu|pub)-\d+$/i.test(String(id || ''));
+
+            function mergeMasterSectionsIntoDraft(draftSections, freshMasterSections) {
+                const masterList = store.clone(freshMasterSections || []);
+                const masterByKey = new Map(masterList.map((sec) => [sec.key, sec]));
+                const seenKeys = new Set();
+                const merged = [];
+
+                (Array.isArray(draftSections) ? draftSections : []).forEach((draftSec) => {
+                    if (!draftSec || !draftSec.key) return;
+                    const canonicalKey = LEGACY_SECTION_KEYS[draftSec.key] || draftSec.key;
+                    if (seenKeys.has(canonicalKey)) return;
+                    const masterSec = masterByKey.get(canonicalKey);
+                    if (!masterSec) return;
+                    seenKeys.add(canonicalKey);
+
+                    if (masterSec.type !== 'records') {
+                        merged.push({
+                            ...masterSec,
+                            enabled: draftSec.enabled !== undefined ? draftSec.enabled !== false : masterSec.enabled,
+                        });
+                        return;
+                    }
+
+                    const masterItemsById = new Map((masterSec.items || []).map((item) => [String(item.id), item]));
+                    const seenItemIds = new Set();
+                    const mergedItems = [];
+
+                    (Array.isArray(draftSec.items) ? draftSec.items : []).forEach((savedItem) => {
+                        if (!savedItem || !savedItem.id || isDummyRecordId(savedItem.id)) return;
+                        const itemId = String(savedItem.id);
+                        if (seenItemIds.has(itemId)) return;
+
+                        const liveItem = masterItemsById.get(itemId);
+                        if (liveItem) {
+                            seenItemIds.add(itemId);
+                            mergedItems.push({
+                                ...liveItem,
+                                selected: Boolean(savedItem.selected),
+                                override_title: savedItem.override_title ?? null,
+                                override_description: savedItem.override_description ?? null,
+                            });
+                        } else if (savedItem.selected && itemId.startsWith('mp-')) {
+                            seenItemIds.add(itemId);
+                            mergedItems.push({
+                                ...savedItem,
+                                selected: true,
+                                tags: Array.isArray(savedItem.tags) ? savedItem.tags : (savedItem.tag ? [savedItem.tag] : []),
+                                featured: Boolean(savedItem.featured),
+                                sort_year: Number(savedItem.sort_year || 0),
+                            });
+                        }
+                    });
+
+                    (masterSec.items || []).forEach((liveItem) => {
+                        const itemId = String(liveItem.id);
+                        if (!seenItemIds.has(itemId)) {
+                            mergedItems.push({
+                                ...liveItem,
+                                selected: false,
+                                override_title: null,
+                                override_description: null,
+                            });
+                        }
+                    });
+
+                    merged.push({
+                        ...masterSec,
+                        enabled: draftSec.enabled !== undefined ? draftSec.enabled !== false : mergedItems.some((i) => i.selected),
+                        items: mergedItems,
+                    });
+                });
+
+                masterList.forEach((masterSec) => {
+                    if (!seenKeys.has(masterSec.key)) {
+                        merged.push(masterSec);
+                    }
+                });
+
+                return merged;
+            }
 
             // Lengkapi properti state agar mendukung 7 langkah & filter lanjutan
             state.meta = {
@@ -293,6 +391,7 @@
             state.featuredOnly = false;
             state.sortBy = 'custom';
             state.showAdvancedFilters = false;
+            state.showAllCategories = false;
             state.dragSectionKey = null;
             state.dragItemId = null;
 
@@ -305,12 +404,14 @@
 
             state.published_data = null;
             state.published_at = null;
-            state.snapshots = isNewMode ? [] : [];
+            state.snapshots = [];
 
             function hydrateFromDraftObject(draft, savedRecord = null) {
                 restoredFromDraft = true;
                 if (draft.template) state.template = draft.template;
-                if (draft.active_section) state.active_section = draft.active_section;
+                if (draft.active_section) {
+                    state.active_section = LEGACY_SECTION_KEYS[draft.active_section] || draft.active_section;
+                }
 
                 const draftMeta = draft.meta || {};
                 const resolvedStatus = store.normalizeStatus(savedRecord?.status || draftMeta.status || state.meta.status);
@@ -331,19 +432,23 @@
                     ...(draft.style || {}),
                 };
                 state.personal = {
-                    full_name: '',
-                    initials: '',
-                    headline: '',
-                    email: '',
-                    phone: '',
-                    location: '',
-                    portfolio_url: '',
+                    ...store.clone(masterPersonal),
                     ...(draft.personal || {}),
                 };
-                state.summary = draft.summary ?? '';
-                if (Array.isArray(draft.sections)) {
-                    state.sections = draft.sections;
+                state.summary = draft.summary !== undefined && draft.summary !== ''
+                    ? draft.summary
+                    : masterSummary;
+                state.sections = Array.isArray(draft.sections)
+                    ? mergeMasterSectionsIntoDraft(draft.sections, masterSections)
+                    : store.clone(masterSections);
+
+                const activeSec = state.sections.find((s) => s.key === state.active_section && s.type === 'records');
+                if (!activeSec) {
+                    const fallbackSec = state.sections.find((s) => s.type === 'records' && (s.items || []).length > 0)
+                        || state.sections.find((s) => s.type === 'records');
+                    if (fallbackSec) state.active_section = fallbackSec.key;
                 }
+
                 state.snapshots = Array.isArray(savedRecord?.snapshots)
                     ? store.clone(savedRecord.snapshots)
                     : (Array.isArray(draft.snapshots) ? store.clone(draft.snapshots) : []);
@@ -358,16 +463,9 @@
 
             if (isNewMode) {
                 store.clearActiveDraft();
-                state.personal = {
-                    full_name: '',
-                    initials: '',
-                    headline: '',
-                    email: '',
-                    phone: '',
-                    location: '',
-                    portfolio_url: '',
-                };
-                state.summary = '';
+                state.personal = store.clone(masterPersonal);
+                state.summary = masterSummary;
+                state.sections = store.clone(masterSections);
                 (state.sections || []).forEach((sec) => {
                     (sec.items || []).forEach((item) => {
                         item.selected = false;
@@ -393,33 +491,25 @@
                         // Abaikan jika localStorage tidak tersedia atau rusak
                     }
                 }
-            } else {
-                // Mode edit CV dummy dari My CVs (/cv/builder?cv=2)
-                const numericSaved = state.meta.id ? store.findById(state.meta.id) : null;
-                if (numericSaved && numericSaved.draft_data) {
-                    hydrateFromDraftObject(numericSaved.draft_data, numericSaved);
-                } else {
-                    state.snapshots = [
-                        { snapshot_id: 'dummy_v20', version: 'v2.0', created_at: null, time: 'Hari ini, 10:15', note: 'Versi publikasi aktif' },
-                        { snapshot_id: 'dummy_v19', version: 'v1.9', created_at: null, time: 'Kemarin, 16:40', note: 'Pembaruan Training Experience' },
-                    ];
+            } else if (state.meta.id) {
+                const savedRecord = store.findById(state.meta.id);
+                if (savedRecord && savedRecord.draft_data) {
+                    hydrateFromDraftObject(savedRecord.draft_data, savedRecord);
                 }
             }
 
-            if (!isNewMode && !isResumeMode && !restoredFromDraft) {
-                state.personal.phone = state.personal.phone || '+62 812-3456-7890';
-                state.personal.portfolio_url = state.personal.portfolio_url || 'portocv.id/cv/asep-trainer';
-            }
-
-            // Pastikan tiap record punya flag featured & tahun numerik untuk filter/sort
-            const featuredIds = new Set(['work-1', 'work-2', 'training-1', 'training-2', 'cert-1', 'cert-2', 'skill-1', 'edu-1', 'pub-1']);
             state.sections.forEach((sec) => {
                 (sec.items || []).forEach((item) => {
-                    if (typeof item.featured !== 'boolean') {
-                        item.featured = featuredIds.has(item.id);
+                    item.featured = Boolean(item.featured);
+                    if (!Array.isArray(item.tags)) {
+                        item.tags = item.tag ? [item.tag] : [];
                     }
-                    const match = String(item.year || '').match(/\d{4}/);
-                    item.sort_year = match ? parseInt(match[0], 10) : 0;
+                    if (!Number.isFinite(Number(item.sort_year))) {
+                        const match = String(item.year || '').match(/\d{4}/);
+                        item.sort_year = match ? parseInt(match[0], 10) : 0;
+                    } else {
+                        item.sort_year = Number(item.sort_year);
+                    }
                 });
             });
 
@@ -607,13 +697,35 @@
             const friendlySectionNames = {
                 personal: 'Informasi Pribadi',
                 summary: 'Ringkasan Profil',
+                'work-experience': 'Pengalaman Kerja',
+                education: 'Pendidikan',
+                'training-speaking': 'Pelatihan & Pembicara',
+                'project-experience': 'Pengalaman Proyek',
+                certifications: 'Sertifikasi',
+                'skills-competencies': 'Keahlian & Kompetensi',
+                'teaching-experience': 'Pengalaman Mengajar',
+                research: 'Penelitian',
+                'scientific-publications': 'Publikasi Ilmiah',
+                'awards-achievements': 'Penghargaan & Prestasi',
+                'organization-experience': 'Pengalaman Organisasi',
+                'intellectual-property': 'HKI / Paten',
+                'community-service': 'Pengabdian Masyarakat',
+                'business-entrepreneurship': 'Bisnis & Kewirausahaan',
+                'professional-references': 'Referensi Profesional',
+                'custom-portfolio': 'Portofolio Kustom',
                 work: 'Pengalaman Kerja',
                 training: 'Pelatihan & Pembicara',
-                certifications: 'Sertifikasi',
                 skills: 'Keahlian',
-                education: 'Pendidikan',
                 publications: 'Publikasi',
             };
+            const coreSixCategories = [
+                'work-experience',
+                'education',
+                'training-speaking',
+                'project-experience',
+                'certifications',
+                'skills-competencies',
+            ];
             const sectionLabel = (sec) => friendlySectionNames[sec?.key] || sec?.label || '';
 
             /* ---------- Panel Kiri/Tengah: Editor 7 Langkah ---------- */
@@ -659,11 +771,28 @@
                     ['location', 'Lokasi / Kota', 'Contoh: Jakarta, Indonesia'],
                     ['portfolio_url', 'Tautan Portofolio / LinkedIn', 'Contoh: portocv.id/cv/nama-anda'],
                 ];
+                const profileBanner = masterMeta.has_profile
+                    ? `<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#DCE6F2] bg-[#EEF4FA] px-3.5 py-2.5 text-xs text-[#1E3A5F]">
+                            <span>Biodata terhubung dengan <strong>Personal Profile</strong> di Master Portfolio. Perubahan di sini hanya berlaku untuk versi CV ini.</span>
+                            <button type="button" data-sync-master-profile
+                                    class="shrink-0 rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#132C46] hover:bg-slate-50 cursor-pointer">
+                                Muat Ulang dari Master Profile
+                            </button>
+                       </div>`
+                    : `<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+                            <span>Data diri di <strong>Master Portfolio</strong> belum diisi. Kamu tetap bisa mengetik langsung di bawah atau melengkapinya dulu di Master Portfolio.</span>
+                            <a href="${esc(masterMeta.profile_url)}"
+                               class="shrink-0 rounded-md bg-[#2B77C5] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#2264A8]">
+                                Lengkapi Data Diri di Master Portfolio →
+                            </a>
+                       </div>`;
+
                 return `
                     <div>
                         <h2 class="text-lg font-bold text-slate-900">2. Personal Information</h2>
-                        <p class="mt-0.5 text-xs text-slate-500">${state.meta.isNew ? 'Isi biodata dan ringkasan diri yang akan ditampilkan di bagian atas CV ini.' : 'Suntingan biodata di sini hanya berlaku untuk versi CV ini.'}</p>
+                        <p class="mt-0.5 text-xs text-slate-500">Biodata diambil otomatis dari Personal Profile Master Portfolio. Suntingan di sini hanya berlaku untuk versi CV ini.</p>
                     </div>
+                    ${profileBanner}
                     <div class="grid gap-3.5 sm:grid-cols-2">
                         ${fields.map(([k, label, ph]) => `
                             <label class="block text-xs font-semibold text-slate-700">${label}
@@ -680,8 +809,9 @@
             function visibleRecords(sec) {
                 const q = state.search.trim().toLowerCase();
                 let list = (sec.items || []).filter((item) => {
-                    const hay = [itemTitle(item), item.organization, item.role, item.year, itemDesc(item), item.tag].join(' ').toLowerCase();
-                    const matchTag = state.tag === 'Semua' || item.tag === state.tag;
+                    const itemTags = Array.isArray(item.tags) && item.tags.length > 0 ? item.tags : (item.tag ? [item.tag] : []);
+                    const hay = [itemTitle(item), item.organization, item.role, item.year, itemDesc(item), ...itemTags].join(' ').toLowerCase();
+                    const matchTag = state.tag === 'Semua' || itemTags.includes(state.tag) || item.tag === state.tag;
                     const matchFeat = !state.featuredOnly || item.featured;
                     const matchYear = state.yearFilter === 'Semua'
                         || (state.yearFilter === '< 2024' ? (item.sort_year > 0 && item.sort_year < 2024) : String(item.sort_year) === state.yearFilter);
@@ -763,42 +893,93 @@
                 const recordSections = state.sections.filter((s) => s.type === 'records');
                 let sec = activeSection();
                 if (!sec || sec.type !== 'records') {
-                    sec = recordSections.find((s) => s.key === 'work') || recordSections[0];
+                    sec = recordSections.find((s) => (s.items || []).length > 0)
+                        || recordSections.find((s) => s.key === 'work-experience')
+                        || recordSections[0];
                     state.active_section = sec.key;
                 }
 
-                const tags = ['Semua', ...new Set(sec.items.map((i) => i.tag))];
+                const totalAvailableItems = recordSections.reduce((acc, s) => acc + (s.items || []).length, 0);
+                const smartTabs = recordSections.filter((rs) =>
+                    coreSixCategories.includes(rs.key)
+                    || (rs.items || []).length > 0
+                    || selectedItems(rs).length > 0
+                    || rs.key === sec.key
+                );
+                const hasHiddenCategories = recordSections.length > smartTabs.length;
+                const shownTabs = state.showAllCategories ? recordSections : smartTabs;
+
+                const tagSet = new Set();
+                (sec.items || []).forEach((i) => {
+                    const itemTags = Array.isArray(i.tags) && i.tags.length > 0 ? i.tags : (i.tag ? [i.tag] : []);
+                    itemTags.forEach((t) => tagSet.add(t));
+                });
+                const tags = ['Semua', ...tagSet];
                 if (!tags.includes(state.tag)) state.tag = 'Semua';
 
-                const years = ['Semua', ...[...new Set(sec.items.map((i) => i.sort_year).filter((y) => y >= 2024))].sort((a, b) => b - a).map(String)];
-                if (sec.items.some((i) => i.sort_year > 0 && i.sort_year < 2024)) years.push('< 2024');
+                const years = ['Semua', ...[...new Set((sec.items || []).map((i) => i.sort_year).filter((y) => y >= 2024))].sort((a, b) => b - a).map(String)];
+                if ((sec.items || []).some((i) => i.sort_year > 0 && i.sort_year < 2024)) years.push('< 2024');
                 if (!years.includes(state.yearFilter)) state.yearFilter = 'Semua';
 
                 const records = visibleRecords(sec);
                 const allSelected = records.length > 0 && records.every((i) => i.selected);
                 const hasExtraFilter = state.tag !== 'Semua' || state.yearFilter !== 'Semua' || state.featuredOnly || state.sortBy !== 'custom';
+                const categoryAddUrl = sec.master_url || masterMeta.portfolio_url;
+
+                const emptyMasterBanner = totalAvailableItems === 0
+                    ? `<div class="flex flex-col gap-3 rounded-xl border border-[#DCE6F2] bg-[#EEF4FA] p-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <p class="text-xs font-bold text-[#132C46]">Master Portfolio Anda masih kosong</p>
+                                <p class="mt-0.5 text-[11.5px] text-[#1E3A5F]">Isi data Pendidikan, Pengalaman Kerja, Proyek, Sertifikasi, atau Keahlian terlebih dahulu agar bisa dicentang di sini.</p>
+                            </div>
+                            <a href="${esc(masterMeta.portfolio_url)}"
+                               class="inline-flex shrink-0 items-center justify-center rounded-lg bg-[#2B77C5] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#2264A8]">
+                                Isi Master Portfolio Sekarang →
+                            </a>
+                       </div>`
+                    : '';
+
+                const recordListHtml = (sec.items || []).length === 0
+                    ? `<div class="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-8 text-center">
+                            <p class="text-xs font-semibold text-slate-700">Belum ada data <strong>${esc(sectionLabel(sec))}</strong> di Master Portfolio.</p>
+                            <p class="mt-1 text-[11.5px] text-slate-500">Tambahkan data pada submodul ini lalu kembali ke CV Builder untuk mencentangnya.</p>
+                            <a href="${esc(categoryAddUrl)}"
+                               class="mt-3 inline-flex items-center justify-center rounded-lg bg-[#2B77C5] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#2264A8]">
+                                + Tambah ${esc(sectionLabel(sec))} di Master Portfolio
+                            </a>
+                       </div>`
+                    : (records.length === 0
+                        ? `<p class="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-xs text-slate-500">Tidak ada item portofolio yang cocok dengan kata kunci atau filter.</p>`
+                        : records.map((item) => renderRecordCard(item, 'select')).join(''));
 
                 return `
                     <div class="flex flex-wrap items-start justify-between gap-2">
                         <div>
                             <h2 class="text-lg font-bold text-slate-900">3. Select Portfolio — ${esc(sectionLabel(sec))}</h2>
-                            <p class="mt-0.5 text-xs text-slate-500">Pilih kategori di bawah, lalu centang pengalaman yang ingin ditampilkan di CV Anda.</p>
+                            <p class="mt-0.5 text-xs text-slate-500">Pilih kategori dari Master Portfolio asli Anda, lalu centang item yang ingin masuk ke CV.</p>
                         </div>
                         <span class="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">${selectedItems(sec).length} item dipilih</span>
                     </div>
 
-                    ${!sec.enabled ? `
+                    ${emptyMasterBanner}
+
+                    ${(!sec.enabled && selectedItems(sec).length > 0) ? `
                         <div class="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
                             <span>Kategori <strong>${esc(sectionLabel(sec))}</strong> sedang disembunyikan di CV.</span>
                             <button type="button" data-toggle-section="${sec.key}" class="font-semibold underline cursor-pointer">Tampilkan Kembali</button>
                         </div>` : ''}
 
                     <div class="flex flex-wrap gap-2">
-                        ${recordSections.map((rs) => `
+                        ${shownTabs.map((rs) => `
                             <button type="button" data-select-section="${rs.key}"
                                     class="rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${rs.key === sec.key ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}">
-                                ${esc(sectionLabel(rs))} (${selectedItems(rs).length})
+                                ${esc(sectionLabel(rs))} (${selectedItems(rs).length}/${(rs.items || []).length})
                             </button>`).join('')}
+                        ${hasHiddenCategories ? `
+                            <button type="button" data-toggle-all-categories
+                                    class="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">
+                                ${state.showAllCategories ? 'Ringkas Kategori' : `Semua ${recordSections.length} Kategori`}
+                            </button>` : ''}
                     </div>
 
                     <div class="space-y-2.5">
@@ -839,24 +1020,31 @@
                     </div>
 
                     <div id="record-list" class="space-y-2.5">
-                        ${records.length === 0
-                            ? `<p class="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-xs text-slate-500">Tidak ada item portofolio yang cocok dengan kata kunci pencarian.</p>`
-                            : records.map((item) => renderRecordCard(item, 'select')).join('')}
+                        ${recordListHtml}
                     </div>
 
                     <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3">
-                        <p class="text-xs text-slate-500">Semua item berasal dari Master Portfolio Anda. Penyesuaian teks bisa dilakukan di langkah berikutnya.</p>
-                        <button type="button" data-select-all class="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer">
-                            ${allSelected ? 'Batal Pilih Semua' : 'Pilih Semua di Kategori Ini'}
-                        </button>
+                        <p class="text-xs text-slate-500">Hanya item aktif dari <a href="${esc(masterMeta.portfolio_url)}" class="font-semibold text-[#2B77C5] hover:underline">Master Portfolio</a> akun Anda yang muncul di sini.</p>
+                        ${records.length > 0 ? `
+                            <button type="button" data-select-all class="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer">
+                                ${allSelected ? 'Batal Pilih Semua' : 'Pilih Semua di Kategori Ini'}
+                            </button>` : ''}
                     </div>`;
             }
 
             function renderStep4Manage() {
                 const recordSections = state.sections.filter((s) => s.type === 'records');
+                const populatedRecordSections = recordSections.filter((s) => (s.items || []).length > 0 || selectedItems(s).length > 0);
+                const visibleOrderSections = state.sections.filter((s) =>
+                    s.type !== 'records' || (s.items || []).length > 0 || selectedItems(s).length > 0
+                );
+                const hiddenEmptyCount = recordSections.length - populatedRecordSections.length;
+
                 let sec = activeSection();
-                if (!sec || sec.type !== 'records') {
-                    sec = recordSections.find((s) => selectedItems(s).length > 0) || recordSections[0];
+                if (!sec || sec.type !== 'records' || ((sec.items || []).length === 0 && selectedItems(sec).length === 0 && populatedRecordSections.length > 0)) {
+                    sec = populatedRecordSections.find((s) => selectedItems(s).length > 0)
+                        || populatedRecordSections[0]
+                        || recordSections[0];
                     state.active_section = sec.key;
                 }
                 const chosenItems = selectedItems(sec);
@@ -873,7 +1061,7 @@
                             <span class="text-[11px] text-slate-500">Klik ↑ / ↓ atau seret baris untuk mengubah posisi</span>
                         </div>
                         <div class="space-y-1.5">
-                            ${state.sections.map((s, idx) => `
+                            ${visibleOrderSections.map((s, idx) => `
                                 <div draggable="true" data-drag-section="${s.key}"
                                      class="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition ${s.key === sec.key ? 'border-indigo-300 bg-indigo-50/40' : 'border-slate-200 bg-white'}">
                                     <div class="flex min-w-0 items-center gap-2.5">
@@ -885,7 +1073,7 @@
                                     </div>
                                     <div class="flex shrink-0 items-center gap-1.5">
                                         <button type="button" data-move-section="${s.key}:up" ${idx === 0 ? 'disabled' : ''} title="Geser ke atas" class="rounded border border-slate-200 bg-white px-2 py-1 font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-35 cursor-pointer">↑</button>
-                                        <button type="button" data-move-section="${s.key}:down" ${idx === state.sections.length - 1 ? 'disabled' : ''} title="Geser ke bawah" class="rounded border border-slate-200 bg-white px-2 py-1 font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-35 cursor-pointer">↓</button>
+                                        <button type="button" data-move-section="${s.key}:down" ${idx === visibleOrderSections.length - 1 ? 'disabled' : ''} title="Geser ke bawah" class="rounded border border-slate-200 bg-white px-2 py-1 font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-35 cursor-pointer">↓</button>
                                         <button type="button" data-toggle-section="${s.key}"
                                                 class="min-w-[5.25rem] rounded-md px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${s.enabled ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}">
                                             ${s.enabled ? 'Tampil' : 'Sembunyi'}
@@ -893,23 +1081,26 @@
                                     </div>
                                 </div>`).join('')}
                         </div>
+                        ${hiddenEmptyCount > 0 ? `
+                            <p class="pt-1 text-[11px] text-slate-500">${hiddenEmptyCount} kategori Master Portfolio lainnya masih kosong dan akan tampil otomatis setelah Anda mengisi data di <a href="${esc(masterMeta.portfolio_url)}" class="font-semibold text-[#2B77C5] hover:underline">Master Portfolio</a>.</p>` : ''}
                     </div>
 
                     <div class="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div>
                                 <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">2. Edit Lokal &amp; Urutan Item Terpilih</h3>
-                                <p class="mt-0.5 text-[11px] text-slate-500">Ubah judul atau deskripsi item khusus untuk CV ini tanpa mengubah data asli.</p>
+                                <p class="mt-0.5 text-[11px] text-slate-500">Ubah judul atau deskripsi item khusus untuk CV ini tanpa mengubah data asli di Master Portfolio.</p>
                             </div>
                         </div>
 
-                        <div class="flex flex-wrap gap-1.5">
-                            ${recordSections.map((rs) => `
-                                <button type="button" data-select-section="${rs.key}"
-                                        class="rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${rs.key === sec.key ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'}">
-                                    ${esc(sectionLabel(rs))} (${selectedItems(rs).length})
-                                </button>`).join('')}
-                        </div>
+                        ${populatedRecordSections.length > 0 ? `
+                            <div class="flex flex-wrap gap-1.5">
+                                ${populatedRecordSections.map((rs) => `
+                                    <button type="button" data-select-section="${rs.key}"
+                                            class="rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${rs.key === sec.key ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'}">
+                                        ${esc(sectionLabel(rs))} (${selectedItems(rs).length})
+                                    </button>`).join('')}
+                            </div>` : ''}
 
                         <div class="space-y-2">
                             ${chosenItems.length === 0 ? `
@@ -1264,11 +1455,29 @@
                     renderAll();
                 } else if (btn.dataset.moveSection) {
                     const [key, dir] = btn.dataset.moveSection.split(':');
-                    const idx = state.sections.findIndex((s) => s.key === key);
-                    if (moveArrayItem(state.sections, idx, dir === 'up' ? -1 : 1)) {
+                    const visibleList = state.sections.filter((s) =>
+                        s.type !== 'records' || (s.items || []).length > 0 || selectedItems(s).length > 0
+                    );
+                    const visIdx = visibleList.findIndex((s) => s.key === key);
+                    const targetVis = visibleList[visIdx + (dir === 'up' ? -1 : 1)];
+                    if (targetVis) {
+                        const fromIdx = state.sections.findIndex((s) => s.key === key);
+                        const toIdx = state.sections.findIndex((s) => s.key === targetVis.key);
+                        const [moved] = state.sections.splice(fromIdx, 1);
+                        state.sections.splice(toIdx, 0, moved);
                         markDirty();
                         renderAll();
                     }
+                } else if (btn.hasAttribute('data-sync-master-profile')) {
+                    state.personal = store.clone(masterPersonal);
+                    state.summary = masterSummary;
+                    markDirty();
+                    renderEditor();
+                    renderPreview();
+                    window.cvToast('Biodata dimuat ulang dari Master Portfolio.');
+                } else if (btn.hasAttribute('data-toggle-all-categories')) {
+                    state.showAllCategories = !state.showAllCategories;
+                    renderEditor();
                 } else if (btn.dataset.moveItem) {
                     const [id, dir] = btn.dataset.moveItem.split(':');
                     const sec = activeSection();
@@ -1310,6 +1519,7 @@
                     const records = visibleRecords(sec);
                     const allSelected = records.length > 0 && records.every((i) => i.selected);
                     records.forEach((i) => { i.selected = !allSelected; });
+                    if (!allSelected && records.length > 0) sec.enabled = true;
                     markDirty();
                     renderEditor();
                     renderPreview();
@@ -1350,8 +1560,10 @@
             document.addEventListener('change', (event) => {
                 const target = event.target;
                 if (target.dataset.record) {
+                    const sec = activeSection();
                     const item = findItem(target.dataset.record);
                     item.selected = target.checked;
+                    if (item.selected && sec) sec.enabled = true;
                     if (!item.selected) item.editing = false;
                     markDirty();
                     renderEditor();
