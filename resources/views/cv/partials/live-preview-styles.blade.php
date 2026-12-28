@@ -129,7 +129,7 @@
             } else {
                 const items = selectedItems(sec);
                 if (items.length === 0) {
-                    content = `<p class="pv-p pv-empty">Belum ada record dipilih.</p>`;
+                    return '';
                 } else if (sec.display === 'inline') {
                     content = `<p class="pv-p">${items.map((i) => esc(itemLabel(i, 'inline'))).join(' · ')}</p>`;
                 } else {
@@ -168,11 +168,15 @@
             const nameHtml = `<h3 class="pv-name${fullNameTrimmed ? '' : ' pv-empty'}">${esc(fullNameTrimmed || 'Nama Lengkap Anda')}</h3>`;
             const headlineHtml = personal.headline ? `<p class="pv-headline">${esc(personal.headline)}</p>` : '';
             const order = sections.map((s) => s.key).filter((k) => k !== 'personal');
+            const anyRecordSelected = sections.some((s) => s.type === 'records' && s.enabled !== false && selectedItems(s).length > 0);
+            const emptyRecordsHint = !anyRecordSelected
+                ? '<p class="pv-p pv-empty" style="margin-top: 1.25em;">Belum ada item portofolio dipilih. Centang riwayat dari Master Portfolio pada Langkah 3.</p>'
+                : '';
 
             let html;
             if (template === 'modern' || template === 'executive') {
-                const sideKeys = order.filter((k) => k === 'skills' || k === 'certifications');
-                const mainKeys = order.filter((k) => k !== 'skills' && k !== 'certifications');
+                const sideKeys = order.filter((k) => k === 'skills' || k === 'skills-competencies' || k === 'certifications');
+                const mainKeys = order.filter((k) => k !== 'skills' && k !== 'skills-competencies' && k !== 'certifications');
                 const sideBlocks = sideKeys.map((k) => sectionBlock(findSec(k), state.summary)).join('');
                 const mainBlocks = mainKeys.map((k) => sectionBlock(findSec(k), state.summary)).join('');
                 const contactSide = contactLine
@@ -182,18 +186,18 @@
                 if (template === 'modern') {
                     html = `<div class="pv-grid">
                         <aside class="pv-side"><div class="pv-avatar">${esc(initials)}</div>${showPersonal ? nameHtml + headlineHtml : ''}${contactSide}${sideBlocks}</aside>
-                        <div class="pv-main">${mainBlocks}</div></div>`;
+                        <div class="pv-main">${mainBlocks}${emptyRecordsHint}</div></div>`;
                 } else {
                     html = `<div class="pv-grid">
                         <aside class="pv-side"><div class="pv-avatar">${esc(initials)}</div>${contactSide}${sideBlocks}</aside>
-                        <div class="pv-main">${showPersonal ? `<header class="pv-head">${nameHtml}${headlineHtml}</header>` : ''}${mainBlocks}</div></div>`;
+                        <div class="pv-main">${showPersonal ? `<header class="pv-head">${nameHtml}${headlineHtml}</header>` : ''}${mainBlocks}${emptyRecordsHint}</div></div>`;
                 }
             } else {
                 const blocks = order.map((k) => sectionBlock(findSec(k), state.summary)).join('');
                 const header = showPersonal ? `<header class="pv-head">${nameHtml}${headlineHtml}${contactLine}</header>` : '';
                 html = template === 'corporate'
-                    ? `${header}<div class="pv-body">${blocks}</div>`
-                    : `<div class="pv-body">${header}${blocks}</div>`;
+                    ? `${header}<div class="pv-body">${blocks}${emptyRecordsHint}</div>`
+                    : `<div class="pv-body">${header}${blocks}${emptyRecordsHint}</div>`;
             }
 
             const paperSize = style.paperSize === 'letter' ? 'letter' : 'a4';

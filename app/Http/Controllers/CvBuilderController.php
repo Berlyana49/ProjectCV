@@ -4,6 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\CvDocument;
 use App\Models\CvExport;
+use App\Models\PortofolioItem;
+use App\Models\User;
+use App\Support\MasterPortfolioCatalog;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -49,25 +52,20 @@ class CvBuilderController extends Controller
                 ],
             ],
             'cvs' => $cvs,
-            'defaultBuilderSkeleton' => $this->dummyBuilderData('corporate'),
+            'defaultBuilderSkeleton' => $this->buildPortfolioBuilderData($request->user(), 'corporate')['builder'],
         ]);
     }
 
     /**
-     * Display the 3-panel CV Builder workspace using dummy data.
+     * Display the CV Builder workspace connected directly to the user's Master Portfolio.
      */
     public function builder(Request $request): View
     {
         $isNew = $request->boolean('new');
         $isResume = $request->boolean('resume') && ! $isNew;
-        $hasCvParam = $request->filled('cv');
-        $cvs = collect($this->dummyMyCvs());
-        $selectedCv = ($isNew || ($isResume && ! $hasCvParam))
-            ? null
-            : ($cvs->firstWhere('id', (int) $request->query('cv', 2)) ?? $cvs->firstWhere('id', 2));
 
         $catalog = $this->templateCatalog();
-        $defaultTemplate = $selectedCv['template_slug'] ?? 'ats-friendly';
+        $defaultTemplate = 'ats-friendly';
         $template = $this->resolveTemplateSlug((string) $request->query('template', $defaultTemplate), $defaultTemplate);
 
         $templates = [];
@@ -82,25 +80,23 @@ class CvBuilderController extends Controller
         $requestedStep = (int) $request->query('step', 1);
         $activeStep = $isNew ? 1 : max(1, min(7, $requestedStep));
 
-        $builder = $this->dummyBuilderData($template);
-        if ($isNew || ($isResume && ! $hasCvParam)) {
-            $builder = $this->emptyNewBuilderState($builder);
-        }
+        $portfolioPayload = $this->buildPortfolioBuilderData($request->user(), $template);
 
         return view('cv.builder', [
             'currentUser' => $this->currentWorkspaceUser($request),
             'cvMeta' => [
-                'id' => $selectedCv['id'] ?? null,
+                'id' => null,
                 'resume_id' => $request->filled('id') ? (string) $request->query('id') : null,
-                'title' => $selectedCv['title'] ?? '',
-                'purpose' => $selectedCv ? ($selectedCv['headline'].' — Versi CV Terstruktur') : '',
-                'public_slug' => $selectedCv['public_slug'] ?? ($selectedCv ? Str::slug($selectedCv['title']) : ''),
-                'version' => $selectedCv['version'] ?? 'v0.1',
-                'status' => $selectedCv['status'] ?? 'draft',
-                'status_label' => $selectedCv['status_label'] ?? 'Draft',
+                'title' => '',
+                'purpose' => '',
+                'public_slug' => '',
+                'version' => 'v0.1',
+                'status' => 'draft',
+                'status_label' => 'Draft',
                 'is_new' => $isNew,
                 'is_resume' => $isResume,
             ],
+            'masterMeta' => $portfolioPayload['master_meta'],
             'steps' => [
                 ['number' => 1, 'label' => 'Create New CV'],
                 ['number' => 2, 'label' => 'Personal Information'],
@@ -112,7 +108,7 @@ class CvBuilderController extends Controller
             ],
             'activeStep' => $activeStep,
             'templates' => $templates,
-            'builder' => $builder,
+            'builder' => $portfolioPayload['builder'],
         ]);
     }
 
@@ -243,7 +239,225 @@ class CvBuilderController extends Controller
     }
 
     /**
-     * Dummy builder state (sections + Master Portfolio records) for the CV Builder.
+     * Build CV Builder initial state strictly from the authenticated user's Master Portfolio records.
+     *
+     * @return array{
+     *     builder: array{
+     *         template: string,
+     *         active_section: string,
+     *         personal: array{full_name: string, initials: string, headline: string, email: string, phone: string, location: string, portfolio_url: string},
+     *         summary: string,
+     *         sections: list<array<string, mixed>>,
+     *     },
+     *     master_meta: array{
+     *         has_profile: bool,
+     *         total_items: int,
+     *         profile_url: string,
+     *         portfolio_url: string,
+     *     },
+     * }
+     */
+    private function buildPortfolioBuilderData(?User $user, string $template): array
+    {
+        MasterPortfolioCatalog::ensureSeeded();
+
+        $user?->loadMissing('profile');
+        $profile = $user?->profile;
+
+        $personal = $profile !== null
+            ? [
+                'full_name' => $profile->formatted_name ?: ($profile->full_name ?: ''),
+                'initials' => $profile->initials ?: '',
+                'headline' => $profile->profession ?: '',
+                'email' => $profile->email ?: '',
+                'phone' => $profile->phone ?: '',
+                'location' => $profile->address ?: '',
+                'portfolio_url' => $profile->linkedin_url ?: ($profile->website_url ?: ''),
+            ]
+            : [
+                'full_name' => '',
+                'initials' => '',
+                'headline' => '',
+                'email' => '',
+                'phone' => '',
+                'location' => '',
+                'portfolio_url' => '',
+            ];
+
+        $summary = $profile?->biography ?: '';
+
+        $itemsBySlug = $user !== null
+            ? PortofolioItem::query()
+                ->ownedBy($user)
+                ->active()
+                ->with('category')
+                ->latestFirst()
+                ->get()
+                ->groupBy(fn (PortofolioItem $item): string => (string) ($item->category?->slug ?? ''))
+            : collect();
+
+        $sectionSpecs = [
+            ['slug' => 'work-experience', 'label' => 'Pengalaman Kerja', 'preview_title' => 'Work Experience', 'display' => 'list'],
+            ['slug' => 'education', 'label' => 'Pendidikan', 'preview_title' => 'Education', 'display' => 'list'],
+            ['slug' => 'training-speaking', 'label' => 'Pelatihan & Pembicara', 'preview_title' => 'Training & Speaking', 'display' => 'list'],
+            ['slug' => 'project-experience', 'label' => 'Pengalaman Proyek', 'preview_title' => 'Project Experience', 'display' => 'list'],
+            ['slug' => 'certifications', 'label' => 'Sertifikasi', 'preview_title' => 'Certifications', 'display' => 'inline'],
+            ['slug' => 'skills-competencies', 'label' => 'Keahlian & Kompetensi', 'preview_title' => 'Skills & Competencies', 'display' => 'inline'],
+            ['slug' => 'teaching-experience', 'label' => 'Pengalaman Mengajar', 'preview_title' => 'Teaching Experience', 'display' => 'list'],
+            ['slug' => 'research', 'label' => 'Penelitian', 'preview_title' => 'Research', 'display' => 'list'],
+            ['slug' => 'scientific-publications', 'label' => 'Publikasi Ilmiah', 'preview_title' => 'Scientific Publications', 'display' => 'list'],
+            ['slug' => 'awards-achievements', 'label' => 'Penghargaan & Prestasi', 'preview_title' => 'Awards & Achievements', 'display' => 'list'],
+            ['slug' => 'organization-experience', 'label' => 'Pengalaman Organisasi', 'preview_title' => 'Organization Experience', 'display' => 'list'],
+            ['slug' => 'intellectual-property', 'label' => 'HKI / Paten', 'preview_title' => 'Intellectual Property / HKI', 'display' => 'list'],
+            ['slug' => 'community-service', 'label' => 'Pengabdian Masyarakat', 'preview_title' => 'Community Service', 'display' => 'list'],
+            ['slug' => 'business-entrepreneurship', 'label' => 'Bisnis & Kewirausahaan', 'preview_title' => 'Business & Entrepreneurship', 'display' => 'list'],
+            ['slug' => 'professional-references', 'label' => 'Referensi Profesional', 'preview_title' => 'Professional References', 'display' => 'list'],
+            ['slug' => 'custom-portfolio', 'label' => 'Portofolio Kustom', 'preview_title' => 'Custom Portfolio', 'display' => 'list'],
+        ];
+
+        $sections = [
+            [
+                'key' => 'personal',
+                'label' => 'Personal Information',
+                'preview_title' => 'Personal Information',
+                'type' => 'fields',
+                'display' => 'header',
+                'enabled' => true,
+                'helper' => 'Data diambil dari profil Master Portfolio. Perubahan di sini hanya berlaku untuk versi CV ini.',
+                'items' => [],
+            ],
+            [
+                'key' => 'summary',
+                'label' => 'Professional Summary',
+                'preview_title' => 'Professional Summary',
+                'type' => 'text',
+                'display' => 'text',
+                'enabled' => true,
+                'helper' => 'Tulis ringkasan profesional khusus untuk versi CV ini.',
+                'items' => [],
+            ],
+        ];
+
+        $totalItems = 0;
+        $firstPopulatedSlug = null;
+
+        foreach ($sectionSpecs as $spec) {
+            $slug = $spec['slug'];
+            $mappedItems = $itemsBySlug
+                ->get($slug, collect())
+                ->map(fn (PortofolioItem $item): array => $this->mapPortfolioItemToBuilderRecord($item, $slug))
+                ->values()
+                ->all();
+
+            $count = count($mappedItems);
+            $totalItems += $count;
+            if ($firstPopulatedSlug === null && $count > 0) {
+                $firstPopulatedSlug = $slug;
+            }
+
+            $sections[] = [
+                'key' => $slug,
+                'master_slug' => $slug,
+                'master_url' => route('master-portfolio.category', ['category' => $slug]),
+                'label' => $spec['label'],
+                'preview_title' => $spec['preview_title'],
+                'type' => 'records',
+                'display' => $spec['display'],
+                'enabled' => $count > 0,
+                'helper' => "Centang record {$spec['label']} dari Master Portfolio yang ingin ditampilkan pada CV ini.",
+                'items' => $mappedItems,
+            ];
+        }
+
+        $hasProfile = $profile !== null && (
+            $profile->formatted_name !== ''
+            || filled($profile->profession)
+            || filled($profile->biography)
+            || filled($profile->email)
+        );
+
+        return [
+            'builder' => [
+                'template' => $template,
+                'active_section' => $firstPopulatedSlug ?? 'work-experience',
+                'personal' => $personal,
+                'summary' => $summary,
+                'sections' => $sections,
+            ],
+            'master_meta' => [
+                'has_profile' => $hasProfile,
+                'total_items' => $totalItems,
+                'profile_url' => route('master-portfolio.profile.edit'),
+                'portfolio_url' => route('master-portfolio.index'),
+            ],
+        ];
+    }
+
+    /**
+     * Map an active Master Portfolio Eloquent item into the CV Builder record schema.
+     *
+     * @return array<string, mixed>
+     */
+    private function mapPortfolioItemToBuilderRecord(PortofolioItem $item, string $categorySlug): array
+    {
+        $role = null;
+        foreach (['role', 'teaching_role', 'degree_level', 'author_position', 'proficiency_level', 'ip_type', 'position', 'custom_category'] as $key) {
+            $value = $item->extra($key);
+            if (is_string($value) && trim($value) !== '') {
+                $role = trim($value);
+                break;
+            }
+        }
+
+        $description = '';
+        if (filled($item->short_description)) {
+            $description = trim((string) $item->short_description);
+        } elseif (filled($item->full_description)) {
+            $description = Str::limit(trim(strip_tags((string) $item->full_description)), 180);
+        } else {
+            $skipParts = array_filter([
+                $role ? mb_strtolower($role) : null,
+                $item->organization ? mb_strtolower(trim((string) $item->organization)) : null,
+            ]);
+            $filteredParts = array_values(array_filter(
+                MasterPortfolioCatalog::subtitlePartsFor($item, $categorySlug),
+                static fn (string $part): bool => ! in_array(mb_strtolower(trim($part)), $skipParts, true)
+            ));
+            $description = implode(' · ', $filteredParts);
+        }
+
+        $tags = $item->tags;
+        $primaryTag = $tags[0] ?? null;
+        if ($primaryTag === null || $primaryTag === '') {
+            foreach (['skill_category', 'scheme', 'indexing', 'business_sector', 'custom_category'] as $tagFallbackKey) {
+                $fallbackVal = $item->extra($tagFallbackKey);
+                if (is_string($fallbackVal) && trim($fallbackVal) !== '') {
+                    $primaryTag = trim($fallbackVal);
+                    break;
+                }
+            }
+        }
+
+        return [
+            'id' => 'mp-'.$item->id,
+            'portofolio_item_id' => (int) $item->id,
+            'title' => (string) $item->title,
+            'organization' => $item->organization ? (string) $item->organization : null,
+            'year' => $item->period_label ?: ($item->start_date?->format('Y') ?? $item->end_date?->format('Y') ?? ''),
+            'role' => $role,
+            'description' => $description,
+            'tag' => $primaryTag ?: 'Umum',
+            'tags' => $tags,
+            'selected' => false,
+            'override_title' => null,
+            'override_description' => null,
+            'featured' => (bool) $item->is_featured,
+            'sort_year' => (int) ($item->start_date?->year ?? $item->end_date?->year ?? 0),
+        ];
+    }
+
+    /**
+     * Dummy builder state (sections + sample records) retained only for Master Template gallery previews.
      *
      * @return array{
      *     template: string,
@@ -559,7 +773,7 @@ class CvBuilderController extends Controller
 
         if ($request->filled('previewKey') || $request->filled('id')) {
             $previewId = $request->filled('id') ? (string) $request->query('id') : null;
-            $fallback = $this->dummyBuilderData($template);
+            $fallback = $this->buildPortfolioBuilderData($request->user(), $template)['builder'];
             if ($request->query('cv') === 'new' || ($previewId !== null && str_starts_with($previewId, 'cv_'))) {
                 $fallback = $this->emptyNewBuilderState($fallback);
             }

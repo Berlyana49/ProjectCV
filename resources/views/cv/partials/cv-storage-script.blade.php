@@ -81,12 +81,14 @@
             return (Array.isArray(sections) ? sections : []).map((sec) => {
                 const items = (Array.isArray(sec?.items) ? sec.items : []).map((item) => ({
                     id: item.id,
+                    portofolio_item_id: item.portofolio_item_id ?? null,
                     title: item.title ?? '',
                     organization: item.organization ?? null,
                     year: item.year ?? '',
                     role: item.role ?? null,
                     description: item.description ?? '',
                     tag: item.tag ?? '',
+                    tags: Array.isArray(item.tags) ? item.tags : (item.tag ? [item.tag] : []),
                     selected: Boolean(item.selected),
                     override_title: item.override_title ?? null,
                     override_description: item.override_description ?? null,
@@ -96,6 +98,8 @@
 
                 return {
                     key: sec.key,
+                    master_slug: sec.master_slug ?? null,
+                    master_url: sec.master_url ?? null,
                     label: sec.label ?? '',
                     preview_title: sec.preview_title ?? sec.label ?? '',
                     type: sec.type ?? 'records',

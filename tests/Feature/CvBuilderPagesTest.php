@@ -85,7 +85,8 @@ class CvBuilderPagesTest extends TestCase
             ->assertSee('Settings')
             ->assertSee('Registered User')
             ->assertSee('Nadia User')
-            ->assertSee('CV Professional Trainer')
+            ->assertSee('CV Baru (Belum Dinamai)')
+            ->assertDontSee('Ir. Asep Surahmat')
             ->assertSee('1. Create New CV')
             ->assertSee('2. Personal Information')
             ->assertSee('3. Select Portfolio')
@@ -106,14 +107,18 @@ class CvBuilderPagesTest extends TestCase
     {
         $this->actingAsUser()->get('/cv/builder?cv=999&template=tidak-ada')
             ->assertOk()
-            ->assertSee('CV Professional Trainer');
+            ->assertViewHas('builder', fn (array $builder): bool => $builder['template'] === 'ats-friendly')
+            ->assertSee('CV Baru (Belum Dinamai)')
+            ->assertDontSee('Ir. Asep Surahmat');
     }
 
     public function test_builder_accepts_cv_and_template_query(): void
     {
         $this->actingAsUser()->get('/cv/builder?cv=3&template=modern')
             ->assertOk()
-            ->assertSee('CV Technopreneur');
+            ->assertViewHas('builder', fn (array $builder): bool => $builder['template'] === 'modern')
+            ->assertSee('CV Baru (Belum Dinamai)')
+            ->assertDontSee('Ir. Asep Surahmat');
     }
 
     public function test_builder_new_cv_mode_starts_at_step_one_with_empty_personal_data(): void
