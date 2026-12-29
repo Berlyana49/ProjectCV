@@ -27,7 +27,7 @@ class CvBuilderPagesTest extends TestCase
             'role' => 'super_admin',
         ], $overrides));
 
-        return $this->actingAs($admin);
+        return $this->actingAsSuperAdmin($admin);
     }
 
     public function test_my_cvs_page_renders_stats_flow_and_table(): void

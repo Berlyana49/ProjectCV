@@ -2,14 +2,17 @@
 
 use App\Http\Controllers\ActivityHistoryController;
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminTwoFactorController;
 use App\Http\Controllers\CvBuilderController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentLibraryController;
+use App\Http\Controllers\LoginController;
 use App\Http\Controllers\PortfolioItemController;
 use App\Http\Controllers\PortofolioAttachmentController;
 use App\Http\Controllers\PublicCvController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\UserProfileController;
+use App\Http\Middleware\EnsureAdminTwoFactorVerified;
 use App\Models\User;
 use App\Support\MasterPortfolioCatalog;
 use Illuminate\Http\Request;
@@ -47,48 +50,20 @@ Route::post('/register', function (Request $request) {
     return redirect()->route('dashboard.user');
 })->name('register.post');
 
-Route::post('/login', function (Request $request) {
-    $credentials = $request->validate([
-        'email' => ['required', 'email'],
-        'password' => ['required', 'string'],
-        'role' => ['required', 'in:super_admin,user'],
-    ]);
+Route::post('/login', [LoginController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('login.post');
 
-    $role = $credentials['role'];
+Route::get('/admin/two-factor/setup', [AdminTwoFactorController::class, 'showSetup'])
+    ->name('admin.two-factor.setup');
+Route::post('/admin/two-factor/setup', [AdminTwoFactorController::class, 'confirmSetup'])
+    ->middleware('throttle:5,1')
+    ->name('admin.two-factor.setup.confirm');
+Route::middleware(['auth', 'role:super_admin', EnsureAdminTwoFactorVerified::class])
+    ->get('/admin/two-factor/recovery-codes', [AdminTwoFactorController::class, 'showRecoveryCodes'])
+    ->name('admin.two-factor.recovery-codes');
 
-    if (! Auth::attempt([
-        'email' => $credentials['email'],
-        'password' => $credentials['password'],
-    ], $request->boolean('remember'))) {
-        return back()
-            ->withInput($request->only('email'))
-            ->withErrors(['email' => 'Email atau password tidak sesuai.']);
-    }
-
-    $user = $request->user();
-    if ((string) $user->role !== $role) {
-        Auth::logout();
-
-        return back()
-            ->withInput($request->only('email'))
-            ->withErrors(['email' => 'Akun ini tidak memiliki role yang dipilih.']);
-    }
-
-    $request->session()->regenerate();
-
-    return redirect()->intended(match ($role) {
-        'super_admin' => route('dashboard.super-admin'),
-        'user' => route('dashboard.user'),
-    });
-})->name('login.post');
-
-Route::post('/logout', function (Request $request) {
-    Auth::logout();
-    $request->session()->invalidate();
-    $request->session()->regenerateToken();
-
-    return redirect()->route('login');
-})->name('logout');
+Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
 // Redirect /dashboard ke dashboard utama sesuai role
 Route::middleware('auth')->get('/dashboard', function (Request $request) {
@@ -100,7 +75,7 @@ Route::middleware('auth')->get('/dashboard', function (Request $request) {
 })->name('dashboard');
 
 // ==================== ROLE 1: SUPER ADMINISTRATOR ====================
-Route::middleware(['auth', 'role:super_admin'])->group(function () {
+Route::middleware(['auth', 'role:super_admin', EnsureAdminTwoFactorVerified::class])->group(function () {
     Route::get('/dashboard/super-admin', [DashboardController::class, 'superAdmin'])
         ->name('dashboard.super-admin');
 

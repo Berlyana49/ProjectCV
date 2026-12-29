@@ -87,7 +87,7 @@ class RoleAccessSeparationTest extends TestCase
         ];
 
         foreach ($adminUrls as $url) {
-            $response = $this->actingAs($admin)->get($url)->assertOk();
+            $response = $this->actingAsSuperAdmin($admin)->get($url)->assertOk();
             if ($url !== '/admin/templates/corporate/preview') {
                 $response->assertSee('PortoCV Admin')
                     ->assertSee('Master Template CV')
@@ -96,13 +96,13 @@ class RoleAccessSeparationTest extends TestCase
             }
         }
 
-        $this->actingAs($admin)
+        $this->actingAsSuperAdmin($admin)
             ->get('/dashboard/super-admin')
             ->assertSee(route('admin.templates'))
             ->assertSee(route('admin.users'))
             ->assertDontSee(route('cv.templates'));
 
-        $this->actingAs($admin)
+        $this->actingAsSuperAdmin($admin)
             ->get('/dashboard')
             ->assertRedirect(route('dashboard.super-admin'));
 
@@ -118,7 +118,7 @@ class RoleAccessSeparationTest extends TestCase
         ];
 
         foreach ($userOnlyUrls as $url) {
-            $this->actingAs($admin)
+            $this->actingAsSuperAdmin($admin)
                 ->get($url)
                 ->assertRedirect(route('dashboard.super-admin'));
         }
@@ -180,17 +180,17 @@ class RoleAccessSeparationTest extends TestCase
         ]);
 
         // Toggle & update master template
-        $this->actingAs($admin)
+        $this->actingAsSuperAdmin($admin)
             ->patch(route('admin.templates.toggle', ['slug' => 'corporate']))
             ->assertRedirect(route('admin.templates'))
             ->assertSessionHas('status');
 
-        $this->actingAs($admin)
+        $this->actingAsSuperAdmin($admin)
             ->get(route('admin.templates', ['status' => 'inactive']))
             ->assertOk()
             ->assertSee('T2 - Corporate');
 
-        $this->actingAs($admin)
+        $this->actingAsSuperAdmin($admin)
             ->put(route('admin.templates.update', ['slug' => 'corporate']), [
                 'description' => 'Template korporat terstandar untuk laporan eksekutif.',
                 'default_paper' => 'Letter',
@@ -200,7 +200,7 @@ class RoleAccessSeparationTest extends TestCase
             ->assertSessionHas('status');
 
         // Create user & toggle role
-        $this->actingAs($admin)
+        $this->actingAsSuperAdmin($admin)
             ->post(route('admin.users.store'), [
                 'name' => 'Anggota Baru',
                 'email' => 'anggota.baru@example.com',
@@ -212,7 +212,7 @@ class RoleAccessSeparationTest extends TestCase
 
         $createdUser = User::query()->where('email', 'anggota.baru@example.com')->firstOrFail();
 
-        $this->actingAs($admin)
+        $this->actingAsSuperAdmin($admin)
             ->patch(route('admin.users.role', ['user' => $createdUser]))
             ->assertRedirect(route('admin.users'))
             ->assertSessionHas('status');
@@ -220,7 +220,7 @@ class RoleAccessSeparationTest extends TestCase
         $this->assertSame('super_admin', $createdUser->fresh()->role);
 
         // Update global settings
-        $this->actingAs($admin)
+        $this->actingAsSuperAdmin($admin)
             ->put(route('admin.settings.update'), [
                 'platform_name' => 'PortoCV Enterprise',
                 'support_email' => 'help@portocv.id',
@@ -232,24 +232,24 @@ class RoleAccessSeparationTest extends TestCase
             ->assertRedirect(route('admin.settings'))
             ->assertSessionHas('status');
 
-        $this->actingAs($admin)
+        $this->actingAsSuperAdmin($admin)
             ->get(route('admin.settings'))
             ->assertOk()
             ->assertSee('PortoCV Enterprise');
 
         // Export activity logs CSV
-        $csv = $this->actingAs($admin)->get(route('admin.activity-logs.export'));
+        $csv = $this->actingAsSuperAdmin($admin)->get(route('admin.activity-logs.export'));
         $csv->assertOk();
         $csv->assertHeader('content-type', 'text/csv; charset=UTF-8');
         $this->assertStringContainsString('Deskripsi Aktivitas', $csv->streamedContent());
 
         // Trigger manual backup & update policy
-        $this->actingAs($admin)
+        $this->actingAsSuperAdmin($admin)
             ->post(route('admin.backup.run'))
             ->assertRedirect(route('admin.backup'))
             ->assertSessionHas('status');
 
-        $this->actingAs($admin)
+        $this->actingAsSuperAdmin($admin)
             ->put(route('admin.backup.policy'), [
                 'schedule' => 'weekly_sun',
                 'retention_days' => 60,
@@ -259,7 +259,7 @@ class RoleAccessSeparationTest extends TestCase
             ->assertSessionHas('status');
 
         // Logout clears authentication
-        $this->actingAs($admin)
+        $this->actingAsSuperAdmin($admin)
             ->post(route('logout'))
             ->assertRedirect(route('login'));
 
