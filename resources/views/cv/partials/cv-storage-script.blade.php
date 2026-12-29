@@ -14,6 +14,10 @@
             academic: 'Academic',
             executive: 'Executive',
             minimalist: 'Minimalist',
+            'crimson-editorial': 'Crimson Editorial',
+            'slate-pill': 'Slate Pill',
+            'gold-ribbon': 'Gold Ribbon',
+            'espresso-grid': 'Espresso Grid',
         };
 
         const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -134,6 +138,7 @@
                 },
                 style: {
                     accent: style.accent || '#4f46e5',
+                    customAccent: Boolean(style.customAccent),
                     font: style.font || '',
                     margin: style.margin || 'normal',
                     paperSize: style.paperSize === 'letter' ? 'letter' : 'a4',
@@ -141,6 +146,7 @@
                 personal: {
                     full_name: String(personal.full_name ?? ''),
                     initials: String(personal.initials ?? ''),
+                    avatar_url: String(personal.avatar_url ?? ''),
                     headline: String(personal.headline ?? ''),
                     email: String(personal.email ?? ''),
                     phone: String(personal.phone ?? ''),

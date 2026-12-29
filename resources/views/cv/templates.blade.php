@@ -1,6 +1,6 @@
 @extends('layouts.cv-app')
 
-@section('title', 'CV Templates (6 Master A4) — PortoCV')
+@section('title', 'CV Templates (' . count($templates) . ' Master A4) — PortoCV')
 @section('body_class', 'min-h-dvh bg-[#F4F6FA] text-[#0F172A] antialiased')
 
 @push('styles')
@@ -78,7 +78,7 @@
                     {{-- Header Halaman --}}
                     <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div>
-                            <h1 class="text-[22px] font-bold tracking-tight text-[#132C46]">Galeri Template CV (6 Master A4)</h1>
+                            <h1 class="text-[22px] font-bold tracking-tight text-[#132C46]">Galeri Template CV ({{ count($templates) }} Master A4)</h1>
                             <p class="mt-0.5 text-[12.5px] text-[#64748B]">Pilih desain CV A4 siap cetak dan langsung sesuaikan di CV Builder.</p>
                         </div>
                         <a href="{{ route('cv.my-cvs') }}"

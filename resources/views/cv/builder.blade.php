@@ -395,8 +395,10 @@
             state.dragSectionKey = null;
             state.dragItemId = null;
 
+            const initialTplMeta = (init.templates || []).find((t) => t.slug === state.template);
             state.style = {
-                accent: '#4f46e5',
+                accent: initialTplMeta?.default_accent || '#4f46e5',
+                customAccent: false,
                 font: '',
                 margin: 'normal',
                 paperSize: 'a4',
@@ -1122,6 +1124,10 @@
                     ['#2563eb', 'Cobalt'],
                     ['#059669', 'Emerald'],
                     ['#0f172a', 'Hitam'],
+                    ['#8A2432', 'Crimson'],
+                    ['#3B4754', 'Slate'],
+                    ['#C9AC68', 'Gold'],
+                    ['#46372F', 'Espresso'],
                 ];
                 const fonts = [
                     ['', 'Default Template'],
@@ -1133,18 +1139,19 @@
                 return `
                     <div>
                         <h2 class="text-lg font-bold text-slate-900">5. Choose Template &amp; Gaya</h2>
-                        <p class="mt-0.5 text-xs text-slate-500">Pilih 1 dari 6 Master CV Templates dan sesuaikan warna aksen, font, margin, serta ukuran kertas.</p>
+                        <p class="mt-0.5 text-xs text-slate-500">Pilih 1 dari ${init.templates.length} Master CV Templates dan sesuaikan warna aksen, font, margin, serta ukuran kertas.</p>
                     </div>
 
                     <div class="grid gap-2.5 sm:grid-cols-2">
                         ${init.templates.map((tpl) => {
                             const active = tpl.slug === state.template;
+                            const layoutDesc = tpl.layout_label ? `Layout ${tpl.layout_label}` : ((tpl.slug === 'modern' || tpl.slug === 'executive') ? 'Layout 2 kolom sidebar gelap' : 'Layout 1 kolom bersih');
                             return `
                                 <button type="button" data-pick-template="${tpl.slug}"
                                         class="flex items-center justify-between rounded-lg border p-3 text-left transition cursor-pointer ${active ? 'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600' : 'border-slate-200 bg-white hover:border-slate-300'}">
                                     <div>
                                         <p class="text-xs font-bold ${active ? 'text-indigo-700' : 'text-slate-900'}">${esc(tpl.code)} · ${esc(tpl.name)}</p>
-                                        <p class="mt-0.5 text-[11px] text-slate-500">${tpl.slug === 'modern' || tpl.slug === 'executive' ? 'Layout 2 kolom sidebar gelap' : 'Layout 1 kolom bersih'}</p>
+                                        <p class="mt-0.5 text-[11px] text-slate-500">${esc(layoutDesc)}</p>
                                     </div>
                                     ${active ? '<span class="rounded bg-indigo-600 px-2 py-0.5 text-[10px] font-semibold text-white">Dipilih</span>' : ''}
                                 </button>`;
@@ -1390,6 +1397,10 @@
 
             function setTemplate(slug) {
                 state.template = slug;
+                if (!state.style.customAccent) {
+                    const tplMeta = (init.templates || []).find((t) => t.slug === slug);
+                    state.style.accent = tplMeta?.default_accent || '#4f46e5';
+                }
                 els.templateSelect.value = slug;
                 markDirty();
                 renderPreview();
@@ -1527,6 +1538,7 @@
                     setTemplate(btn.dataset.pickTemplate);
                 } else if (btn.dataset.styleAccent) {
                     state.style.accent = btn.dataset.styleAccent;
+                    state.style.customAccent = true;
                     markDirty();
                     renderEditor();
                     renderPreview();

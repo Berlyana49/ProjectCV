@@ -1,7 +1,7 @@
 @extends('layouts.admin', [
     'activeNav' => 'master-template-cv',
     'searchAction' => route('admin.templates'),
-    'searchPlaceholder' => 'Cari nama template, kode T1–T6, atau layout...',
+    'searchPlaceholder' => 'Cari nama template, kode T1–T10, atau layout...',
     'searchValue' => $search,
 ])
 
@@ -34,7 +34,7 @@
         <div>
             <h1 class="text-[22px] font-bold tracking-tight text-[#132C46]">Master Template CV</h1>
             <p class="mt-0.5 text-[12.5px] text-[#64748B]">
-                Kelola status aktif/nonaktif dan konfigurasi default 6 master template CV (T1 – T6) di seluruh platform.
+                Kelola status aktif/nonaktif dan konfigurasi default {{ count($templates) }} master template CV (T1 – T{{ count($templates) }}) di seluruh platform.
             </p>
         </div>
 
