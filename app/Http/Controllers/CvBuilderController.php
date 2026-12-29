@@ -69,11 +69,14 @@ class CvBuilderController extends Controller
         $template = $this->resolveTemplateSlug((string) $request->query('template', $defaultTemplate), $defaultTemplate);
 
         $templates = [];
-        foreach ($catalog as $slug => $meta) {
+        foreach ($this->masterTemplateItems() as $meta) {
             $templates[] = [
-                'slug' => $slug,
+                'slug' => $meta['slug'],
                 'code' => $meta['code'],
-                'name' => Str::before($meta['title'], ' — '),
+                'name' => $meta['name'],
+                'layout_key' => $meta['layout_key'],
+                'layout_label' => $meta['layout_label'],
+                'default_accent' => $meta['default_accent'],
             ];
         }
 
@@ -152,6 +155,7 @@ class CvBuilderController extends Controller
      *     title: string,
      *     layout_key: string,
      *     layout_label: string,
+     *     default_accent: string,
      *     description: string,
      *     preview_state: array<string, mixed>,
      * }>
@@ -187,7 +191,32 @@ class CvBuilderController extends Controller
             'minimalist' => [
                 'layout_key' => '1-kolom',
                 'layout_label' => '1 Kolom',
+                'default_accent' => '#4f46e5',
                 'description' => 'Whitespace lega dan tipografi ringan yang menonjolkan pengalaman serta pencapaian utama.',
+            ],
+            'crimson-editorial' => [
+                'layout_key' => '2-kolom',
+                'layout_label' => '2 Kolom',
+                'default_accent' => '#8A2432',
+                'description' => 'Sidebar burgundy berpotongan diagonal dengan tipografi serif elegan di atas latar krem hangat.',
+            ],
+            'slate-pill' => [
+                'layout_key' => '2-kolom',
+                'layout_label' => '2 Kolom',
+                'default_accent' => '#3B4754',
+                'description' => 'Sidebar kapsul abu-slate dengan foto berbingkai ganda, pita putih, dan heading pill gelap.',
+            ],
+            'gold-ribbon' => [
+                'layout_key' => '1-kolom',
+                'layout_label' => '1 Kolom',
+                'default_accent' => '#C9AC68',
+                'description' => 'Aksen geometris pita navy & emas dengan foto persegi membulat dan blok data pribadi rapi.',
+            ],
+            'espresso-grid' => [
+                'layout_key' => '2-kolom',
+                'layout_label' => '2 Kolom',
+                'default_accent' => '#46372F',
+                'description' => 'Header editorial cokelat espresso dengan band stone hangat, garis tengah tegas, dan timeline.',
             ],
         ];
 
@@ -199,8 +228,20 @@ class CvBuilderController extends Controller
             $previewState['personal']['initials'] = $cvInfo['initials'];
             $previewState['personal']['headline'] = $cvInfo['headline'];
             $previewState['personal']['email'] = $cvInfo['contact']['email'];
+            $previewState['personal']['phone'] = $cvInfo['contact']['phone'];
             $previewState['personal']['location'] = $cvInfo['contact']['location'];
+            $previewState['personal']['portfolio_url'] = $cvInfo['contact']['portfolio_url'];
             $previewState['summary'] = $cvInfo['summary'] !== '' ? $cvInfo['summary'] : $previewState['summary'];
+
+            if (in_array($slug, ['crimson-editorial', 'slate-pill', 'gold-ribbon', 'espresso-grid'], true)) {
+                $previewState['sections'] = $this->previewSectionsFromCvInfo($cvInfo);
+                $previewState['extra'] = [
+                    'languages' => $cvInfo['languages'] ?? [],
+                    'references' => $cvInfo['references'] ?? [],
+                    'personal_details' => $cvInfo['personal_details'] ?? [],
+                    'social_media' => $cvInfo['social_media'] ?? [],
+                ];
+            }
 
             $extra = $descriptions[$slug];
             $templates[] = [
@@ -210,12 +251,151 @@ class CvBuilderController extends Controller
                 'title' => $meta['title'],
                 'layout_key' => $extra['layout_key'],
                 'layout_label' => $extra['layout_label'],
+                'default_accent' => $extra['default_accent'] ?? '#4f46e5',
                 'description' => $extra['description'],
                 'preview_state' => $previewState,
             ];
         }
 
         return $templates;
+    }
+
+    /**
+     * Convert a dummy CV payload into builder-compatible sections for gallery thumbnails (T7-T10).
+     *
+     * @param  array<string, mixed>  $cvInfo
+     * @return list<array<string, mixed>>
+     */
+    private function previewSectionsFromCvInfo(array $cvInfo): array
+    {
+        $sections = [
+            [
+                'key' => 'personal',
+                'label' => 'Personal Information',
+                'preview_title' => 'Personal Information',
+                'type' => 'fields',
+                'display' => 'header',
+                'enabled' => true,
+                'helper' => '',
+                'items' => [],
+            ],
+            [
+                'key' => 'summary',
+                'label' => 'Professional Summary',
+                'preview_title' => 'About Me',
+                'type' => 'text',
+                'display' => 'text',
+                'enabled' => ($cvInfo['summary'] ?? '') !== '',
+                'helper' => '',
+                'items' => [],
+            ],
+        ];
+
+        $workItems = [];
+        foreach (($cvInfo['experiences'] ?? []) as $i => $exp) {
+            $workItems[] = [
+                'id' => 'pv-work-'.$i,
+                'title' => (string) ($exp['role'] ?? ''),
+                'organization' => $exp['organization'] ?? null,
+                'year' => (string) ($exp['period'] ?? ''),
+                'role' => $exp['location'] ?? null,
+                'description' => implode(' · ', $exp['highlights'] ?? []),
+                'tag' => 'Pengalaman',
+                'selected' => true,
+                'override_title' => null,
+                'override_description' => null,
+            ];
+        }
+        $sections[] = [
+            'key' => 'work-experience',
+            'label' => 'Pengalaman Kerja',
+            'preview_title' => 'Pengalaman Kerja',
+            'type' => 'records',
+            'display' => 'list',
+            'enabled' => $workItems !== [],
+            'helper' => '',
+            'items' => $workItems,
+        ];
+
+        $eduItems = [];
+        foreach (($cvInfo['educations'] ?? []) as $i => $edu) {
+            $eduItems[] = [
+                'id' => 'pv-edu-'.$i,
+                'title' => (string) ($edu['degree'] ?? ''),
+                'organization' => $edu['institution'] ?? null,
+                'year' => (string) ($edu['period'] ?? ''),
+                'role' => null,
+                'description' => (string) ($edu['note'] ?? ''),
+                'tag' => 'Pendidikan',
+                'selected' => true,
+                'override_title' => null,
+                'override_description' => null,
+            ];
+        }
+        $sections[] = [
+            'key' => 'education',
+            'label' => 'Pendidikan',
+            'preview_title' => 'Pendidikan',
+            'type' => 'records',
+            'display' => 'list',
+            'enabled' => $eduItems !== [],
+            'helper' => '',
+            'items' => $eduItems,
+        ];
+
+        $skillItems = [];
+        foreach (($cvInfo['technical_skills'] ?? []) as $i => $skill) {
+            $skillItems[] = [
+                'id' => 'pv-skill-'.$i,
+                'title' => (string) $skill,
+                'organization' => null,
+                'year' => '',
+                'role' => null,
+                'description' => '',
+                'tag' => 'Keahlian',
+                'selected' => true,
+                'override_title' => null,
+                'override_description' => null,
+            ];
+        }
+        $sections[] = [
+            'key' => 'skills-competencies',
+            'label' => 'Keahlian & Kompetensi',
+            'preview_title' => 'Keahlian',
+            'type' => 'records',
+            'display' => 'inline',
+            'enabled' => $skillItems !== [],
+            'helper' => '',
+            'items' => $skillItems,
+        ];
+
+        $certItems = [];
+        foreach (($cvInfo['certifications'] ?? []) as $i => $cert) {
+            $certItems[] = [
+                'id' => 'pv-cert-'.$i,
+                'title' => (string) ($cert['name'] ?? ''),
+                'organization' => null,
+                'year' => (string) ($cert['year'] ?? ''),
+                'role' => null,
+                'description' => (string) ($cert['note'] ?? ''),
+                'tag' => 'Sertifikasi',
+                'selected' => true,
+                'override_title' => null,
+                'override_description' => null,
+            ];
+        }
+        $sections[] = [
+            'key' => 'certifications',
+            'label' => 'Sertifikasi',
+            'preview_title' => 'Sertifikasi',
+            'type' => 'records',
+            'display' => 'inline',
+            'enabled' => $certItems !== [],
+            'helper' => '',
+            'items' => $certItems,
+        ];
+
+        return $sections;
     }
 
     /**
@@ -268,6 +448,7 @@ class CvBuilderController extends Controller
             ? [
                 'full_name' => $profile->formatted_name ?: ($profile->full_name ?: ''),
                 'initials' => $profile->initials ?: '',
+                'avatar_url' => filled($profile->photo_path) ? route('master-portfolio.profile.photo') : '',
                 'headline' => $profile->profession ?: '',
                 'email' => $profile->email ?: '',
                 'phone' => $profile->phone ?: '',
@@ -277,6 +458,7 @@ class CvBuilderController extends Controller
             : [
                 'full_name' => '',
                 'initials' => '',
+                'avatar_url' => '',
                 'headline' => '',
                 'email' => '',
                 'phone' => '',
@@ -837,6 +1019,7 @@ class CvBuilderController extends Controller
         $builder['personal'] = [
             'full_name' => '',
             'initials' => '',
+            'avatar_url' => '',
             'headline' => '',
             'email' => '',
             'phone' => '',
@@ -896,6 +1079,26 @@ class CvBuilderController extends Controller
                 'code' => 'T6',
                 'title' => 'Minimalist — Whitespace Lega & Tipografi Ringan',
                 'fallback_view' => 'minimalist',
+            ],
+            'crimson-editorial' => [
+                'code' => 'T7',
+                'title' => 'Crimson Editorial — 2 Kolom Burgundy Diagonal & Serif',
+                'fallback_view' => 'crimson-editorial',
+            ],
+            'slate-pill' => [
+                'code' => 'T8',
+                'title' => 'Slate Pill — 2 Kolom Sidebar Kapsul & Pill Gelap',
+                'fallback_view' => 'slate-pill',
+            ],
+            'gold-ribbon' => [
+                'code' => 'T9',
+                'title' => 'Gold Ribbon — 1 Kolom Geometris Navy & Emas',
+                'fallback_view' => 'gold-ribbon',
+            ],
+            'espresso-grid' => [
+                'code' => 'T10',
+                'title' => 'Espresso Grid — 2 Kolom Editorial Hangat & Timeline',
+                'fallback_view' => 'espresso-grid',
             ],
         ];
     }
@@ -1319,6 +1522,254 @@ class CvBuilderController extends Controller
                     'Risk Sharing Forum — Pertamina RU Dumai (Keynote Speaker, 2026)',
                     'Leveraging AI in Disaster Management — International Journal of Applied AI (2026)',
                 ],
+            ],
+            'crimson-editorial' => [
+                'full_name' => 'Olivia Wilson',
+                'initials' => 'OW',
+                'avatar_url' => null,
+                'headline' => 'Marketing Manager',
+                'contact' => [
+                    'email' => 'olivia.wilson@studio.id',
+                    'phone' => '+62 812-3456-7890',
+                    'location' => 'Jakarta Selatan, Indonesia',
+                    'portfolio_url' => 'portocv.id/p/olivia-wilson',
+                ],
+                'summary' => 'Profesional pemasaran kreatif dengan pengalaman lebih dari 6 tahun dalam pengembangan strategi merek, kampanye digital lintas kanal, dan kepemimpinan tim pertumbuhan bisnis.',
+                'experiences' => [
+                    [
+                        'role' => 'Marketing Manager',
+                        'organization' => 'Arowwai Industries',
+                        'period' => '2022 – 2025',
+                        'location' => 'Jakarta',
+                        'highlights' => [
+                            'Memimpin strategi pemasaran omnichannel yang meningkatkan retensi pelanggan sebesar 38%.',
+                            'Mengelola tim kreatif 12 orang untuk peluncuran produk regional.',
+                        ],
+                    ],
+                    [
+                        'role' => 'Brand Strategist',
+                        'organization' => 'Ginyard International Co.',
+                        'period' => '2020 – 2022',
+                        'location' => 'Bandung',
+                        'highlights' => [
+                            'Menyusun positioning merek dan panduan komunikasi digital terpadu.',
+                        ],
+                    ],
+                ],
+                'educations' => [
+                    [
+                        'degree' => 'S1 Manajemen Bisnis',
+                        'institution' => 'Universitas Rimberio',
+                        'period' => '2016 – 2020',
+                        'note' => null,
+                    ],
+                ],
+                'certifications' => [],
+                'technical_skills' => [
+                    'Management Skills',
+                    'Negotiation',
+                    'Critical Thinking',
+                    'Leadership',
+                    'Digital Marketing',
+                ],
+                'trainings_speaking' => [],
+                'languages' => [
+                    'Bahasa Indonesia',
+                    'English',
+                ],
+                'references' => [
+                    [
+                        'name' => 'Harumi Kobayashi',
+                        'role' => 'Salford & Co. / CEO',
+                        'phone' => '+62 811-2233-4455',
+                        'email' => 'harumi@salford.co',
+                    ],
+                    [
+                        'name' => 'Bailey Dupont',
+                        'role' => 'Arowwai Industries / Director',
+                        'phone' => '+62 811-9988-7766',
+                        'email' => 'bailey@arowwai.co',
+                    ],
+                ],
+            ],
+            'slate-pill' => [
+                'full_name' => 'Daniel Gallego',
+                'initials' => 'DG',
+                'avatar_url' => null,
+                'headline' => 'Lulusan Baru Arsitektur',
+                'contact' => [
+                    'email' => 'daniel.gallego@mail.id',
+                    'phone' => '+62 812-4567-8900',
+                    'location' => 'Bandung, Jawa Barat',
+                    'portfolio_url' => 'portocv.id/p/daniel-gallego',
+                ],
+                'summary' => 'Profesional muda bidang arsitektur dan perancangan infrastruktur dengan pengalaman magang 3 tahun, terbiasa memimpin koordinasi lapangan serta bekerja efektif dalam tim.',
+                'experiences' => [
+                    [
+                        'role' => 'Asisten Arsitek',
+                        'organization' => 'PT Fauget Konstruksi',
+                        'period' => '2022 – 2025',
+                        'location' => 'Bandung',
+                        'highlights' => [
+                            'Menganalisis data dan memantau kinerja proyek di lapangan.',
+                            'Merancang rencana anggaran belanja dan gambar kerja teknis.',
+                        ],
+                    ],
+                    [
+                        'role' => 'Drafter Magang',
+                        'organization' => 'PT Borcelle Karya',
+                        'period' => '2021 – 2022',
+                        'location' => 'Jakarta',
+                        'highlights' => [
+                            'Membangun dan merancang gambar gudang penyimpanan modern.',
+                        ],
+                    ],
+                ],
+                'educations' => [
+                    [
+                        'degree' => 'S1 Arsitektur',
+                        'institution' => 'Universitas Fauget',
+                        'period' => '2019–2022',
+                        'note' => null,
+                    ],
+                    [
+                        'degree' => 'SMA IPA',
+                        'institution' => 'SMA Negeri 1 Fauget',
+                        'period' => '2016–2019',
+                        'note' => null,
+                    ],
+                ],
+                'certifications' => [],
+                'technical_skills' => [
+                    'Aktif berbahasa Indonesia dan Inggris',
+                    'AutoCAD, SketchUp & software desain',
+                    'Komunikasi dan presentasi publik',
+                ],
+                'trainings_speaking' => [],
+                'personal_details' => [
+                    ['label' => 'Domisili', 'value' => 'Bandung, Jawa Barat'],
+                    ['label' => 'Status', 'value' => 'Siap Bekerja'],
+                    ['label' => 'Kewarganegaraan', 'value' => 'Indonesia'],
+                ],
+                'social_media' => [
+                    '@danielgallego',
+                    'linkedin.com/in/daniel-gallego',
+                ],
+            ],
+            'gold-ribbon' => [
+                'full_name' => 'Sebastian Bennett',
+                'initials' => 'SB',
+                'avatar_url' => null,
+                'headline' => 'Lulusan Baru',
+                'contact' => [
+                    'email' => 'sebastian.bennett@mail.id',
+                    'phone' => '+62 813-4567-8901',
+                    'location' => 'Surabaya, Indonesia',
+                    'portfolio_url' => 'portocv.id/p/sebastian-bennett',
+                ],
+                'summary' => 'Lulusan baru yang disiplin, komunikatif, dan aktif berorganisasi dengan minat kuat pada administrasi, manajemen proyek, dan kerja kolaboratif.',
+                'experiences' => [
+                    [
+                        'role' => 'Wakil Ketua OSIS',
+                        'organization' => 'SMA Fauget',
+                        'period' => '2022 – 2024',
+                        'location' => 'Surabaya',
+                        'highlights' => [
+                            'Mengkoordinasikan kegiatan tahunan sekolah bersama 30 pengurus.',
+                        ],
+                    ],
+                    [
+                        'role' => 'Ketua Tim Lomba Cerdas Cermat',
+                        'organization' => 'Kompetisi Pelajar Regional',
+                        'period' => '2023',
+                        'location' => 'Surabaya',
+                        'highlights' => [],
+                    ],
+                ],
+                'educations' => [
+                    [
+                        'degree' => 'SMK Rekayasa Perangkat Lunak',
+                        'institution' => 'SMK Fauget',
+                        'period' => '2022 – 2025',
+                        'note' => null,
+                    ],
+                    [
+                        'degree' => 'SMP',
+                        'institution' => 'SMP Salford',
+                        'period' => '2019 – 2022',
+                        'note' => null,
+                    ],
+                ],
+                'certifications' => [],
+                'technical_skills' => [
+                    'Manajemen Waktu yang Efektif',
+                    'Kolaborasi Tim yang Solid',
+                    'Pemecahan Masalah Kreatif',
+                ],
+                'trainings_speaking' => [],
+                'personal_details' => [
+                    ['label' => 'Alamat', 'value' => 'Surabaya, Jawa Timur'],
+                    ['label' => 'Status', 'value' => 'Belum Menikah'],
+                    ['label' => 'Kewarganegaraan', 'value' => 'Indonesia'],
+                ],
+            ],
+            'espresso-grid' => [
+                'full_name' => 'Calvin Tariga',
+                'initials' => 'CT',
+                'avatar_url' => null,
+                'headline' => 'Ahli Strategi Merek',
+                'contact' => [
+                    'email' => 'calvin.tariga@studio.co.id',
+                    'phone' => '+62 815-7788-9900',
+                    'location' => 'Jl. Mangga Muda 17A, Jakarta Selatan',
+                    'portfolio_url' => 'portocv.id/p/calvin-tariga',
+                ],
+                'summary' => 'Profesional pemasaran dengan lebih dari 6 tahun pengalaman dalam pengembangan strategi merek, komunikasi pemasaran, dan pemasaran digital yang berfokus pada pertumbuhan bisnis.',
+                'experiences' => [
+                    [
+                        'role' => 'Ahli Strategi Merek',
+                        'organization' => 'Digdaya Komunikasi',
+                        'period' => '2020 – 2024',
+                        'location' => 'Jakarta',
+                        'highlights' => [],
+                    ],
+                    [
+                        'role' => 'Spesialis Pemasaran',
+                        'organization' => 'Menyewa Digital',
+                        'period' => '2019 – 2020',
+                        'location' => 'Jakarta',
+                        'highlights' => [],
+                    ],
+                ],
+                'educations' => [
+                    [
+                        'degree' => 'Magister Manajemen Bisnis',
+                        'institution' => 'Universitas Utama Bangsa',
+                        'period' => '2014 – 2016',
+                        'note' => null,
+                    ],
+                    [
+                        'degree' => 'Sarjana Manajemen Pemasaran',
+                        'institution' => 'Universitas Utama Bangsa',
+                        'period' => '2011 – 2014',
+                        'note' => null,
+                    ],
+                ],
+                'certifications' => [
+                    [
+                        'name' => 'Sertifikasi Manajemen Merek yang Strategis',
+                        'year' => '2023',
+                        'note' => 'Program sertifikasi yang berfokus pada pengembangan strategi merek dan penempatan pasar.',
+                    ],
+                ],
+                'technical_skills' => [
+                    'Strategi Merek',
+                    'Penceritaan Visual yang Menarik',
+                    'Pemasaran Media Sosial',
+                    'Riset Pasar',
+                    'Perencanaan Kampanye',
+                ],
+                'trainings_speaking' => [],
             ],
             default => [
                 'full_name' => 'Dr. Raka Pratama, M.T.',

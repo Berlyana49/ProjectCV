@@ -153,7 +153,7 @@ class CvBuilderPagesTest extends TestCase
             ->assertSee('Document Library')
             ->assertSee('Registered User')
             ->assertSee('Nadia User')
-            ->assertSee('Galeri Template CV (6 Master A4)')
+            ->assertSee('Galeri Template CV (10 Master A4)')
             ->assertSee('T1 - ATS Friendly')
             ->assertSee('T2 - Corporate')
             ->assertSee('T3 - Modern')

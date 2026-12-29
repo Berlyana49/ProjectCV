@@ -156,7 +156,7 @@ class AdminController extends Controller
             'statusFilter' => $statusFilter,
             'layoutFilter' => $layoutFilter,
             'stats' => [
-                ['label' => 'Total Master Template', 'value' => count($allTemplates), 'caption' => 'Standar desain T1 – T6'],
+                ['label' => 'Total Master Template', 'value' => count($allTemplates), 'caption' => 'Standar desain T1 – T'.count($allTemplates)],
                 ['label' => 'Template Aktif', 'value' => $activeCount, 'caption' => 'Tersedia di galeri user'],
                 ['label' => 'Template Nonaktif', 'value' => $inactiveCount, 'caption' => 'Disembunyikan sementara'],
                 ['label' => 'Total Pemakaian CV', 'value' => number_format($totalUsage, 0, ',', '.'), 'caption' => 'Akumulasi lintas akun'],
@@ -422,6 +422,10 @@ class AdminController extends Controller
             'modern' => 360,
             'executive' => 250,
             'minimalist' => 200,
+            'crimson-editorial' => 0,
+            'slate-pill' => 0,
+            'gold-ribbon' => 0,
+            'espresso-grid' => 0,
         ];
         $overrides = (array) Cache::get(self::CACHE_TEMPLATES, []);
 
@@ -429,12 +433,19 @@ class AdminController extends Controller
         foreach (app(CvBuilderController::class)->masterTemplateItems() as $tpl) {
             $slug = $tpl['slug'];
             $ov = (array) ($overrides[$slug] ?? []);
+            $defaultAccentFallback = match ($slug) {
+                'crimson-editorial' => '#8A2432',
+                'slate-pill' => '#3B4754',
+                'gold-ribbon' => '#C9AC68',
+                'espresso-grid' => '#46372F',
+                default => '#2B77C5',
+            };
             $items[] = [
                 ...$tpl,
                 'description' => (string) ($ov['description'] ?? $tpl['description']),
                 'is_active' => array_key_exists('is_active', $ov) ? (bool) $ov['is_active'] : true,
                 'default_paper' => (string) ($ov['default_paper'] ?? 'A4'),
-                'default_accent' => (string) ($ov['default_accent'] ?? '#2B77C5'),
+                'default_accent' => (string) ($ov['default_accent'] ?? $defaultAccentFallback),
                 'usage_count' => $usageMap[$slug] ?? 0,
                 'updated_at' => (string) ($ov['updated_at'] ?? 'Tervalidasi A4'),
             ];

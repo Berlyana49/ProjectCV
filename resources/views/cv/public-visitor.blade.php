@@ -252,6 +252,10 @@
                 academic: 'Academic A4',
                 executive: 'Executive A4',
                 minimalist: 'Minimalist A4',
+                'crimson-editorial': 'Crimson Editorial A4',
+                'slate-pill': 'Slate Pill A4',
+                'gold-ribbon': 'Gold Ribbon A4',
+                'espresso-grid': 'Espresso Grid A4',
             };
             const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
