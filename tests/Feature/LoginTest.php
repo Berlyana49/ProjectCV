@@ -18,7 +18,7 @@ class LoginTest extends TestCase
             ->assertSee('Masuk ke PortoCV');
     }
 
-    public function test_super_admin_can_login(): void
+    public function test_super_admin_with_no_two_factor_setup_is_redirected_to_enrollment(): void
     {
         $admin = User::factory()->create([
             'email' => 'admin@example.com',
@@ -31,9 +31,12 @@ class LoginTest extends TestCase
             'password' => 'admin123',
             'role' => 'super_admin',
         ])
-            ->assertRedirect(route('dashboard.super-admin'));
+            ->assertRedirect(route('admin.two-factor.setup'));
 
-        $this->assertAuthenticatedAs($admin);
+        $this->assertGuest();
+        $this->get(route('admin.two-factor.setup'))
+            ->assertOk()
+            ->assertSee('Hubungkan aplikasi Authenticator');
     }
 
     public function test_registered_user_can_login(): void

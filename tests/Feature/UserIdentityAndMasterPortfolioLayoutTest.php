@@ -66,7 +66,7 @@ class UserIdentityAndMasterPortfolioLayoutTest extends TestCase
         ];
 
         foreach ($adminUrls as $url) {
-            $response = $this->actingAs($admin)->get($url)
+            $response = $this->actingAsSuperAdmin($admin)->get($url)
                 ->assertOk()
                 ->assertSee('Siti Admin Utama')
                 ->assertSee('Super Administrator')
